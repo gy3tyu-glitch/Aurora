@@ -919,6 +919,34 @@ app.post('/api/chat', requireAuth, async (req, res) => {
   }
 });
 
+function requireCreator(req, res, next) {
+  if (req.user?.role !== 'creator') return res.status(403).json({ error: 'Solo el creador puede ver esto.' });
+  next();
+}
+
+/* Lista de cuentas (solo rol creador). Nunca incluye contraseñas ni hashes. */
+app.get('/api/admin/users', requireAuth, requireCreator, async (_req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT to_jsonb(u) - 'password_salt' - 'password_hash' AS data,
+              (SELECT count(*)::int FROM public.conversations c WHERE c.user_id = u.id) AS conversations
+       FROM public.users u
+       ORDER BY (to_jsonb(u)->>'created_at') DESC NULLS LAST`
+    );
+    const users = rows.map(r => ({
+      email: r.data.email,
+      name: r.data.name || '',
+      role: r.data.role,
+      createdAt: r.data.created_at || null,
+      conversations: r.conversations
+    }));
+    res.json({ total: users.length, users });
+  } catch (err) {
+    console.error('Error en /api/admin/users:', err);
+    res.status(500).json({ error: 'No se pudo leer la lista de cuentas.' });
+  }
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
