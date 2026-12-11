@@ -53,6 +53,10 @@ button{cursor:pointer}
 .oauth-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface);font-weight:600;transition:border-color .2s}
 .oauth-btn:hover:not(:disabled){border-color:var(--accent)}
 .oauth-btn:disabled{opacity:.5;cursor:not-allowed}
+.google-wrap{position:relative;height:46px}
+.google-wrap .oauth-btn{height:46px;pointer-events:none}
+.google-wrap:hover .oauth-btn:not(:disabled){border-color:var(--accent)}
+#googleButton{position:absolute;top:0;left:0;width:100%;height:40px;opacity:.01;overflow:hidden;transform:scaleY(1.15);transform-origin:top left;z-index:2}
 .guest-btn{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
 .oauth-divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:18px 0 2px}
 .oauth-divider::before,.oauth-divider::after{content:"";height:1px;background:var(--line);flex:1}
@@ -155,7 +159,13 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
     <div class="auth-tabs"><button type="button" id="loginTab" class="active">Iniciar sesión</button><button type="button" id="registerTab">Crear cuenta</button></div>
     <div class="oauth-buttons">
       <button class="oauth-btn guest-btn" id="guestSignIn" type="button">Entrar como invitado</button>
-      <div id="googleButton"></div>
+      <div class="google-wrap" id="googleWrap">
+        <button class="oauth-btn" id="googleFake" type="button" tabindex="-1" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+          Continuar con Google
+        </button>
+        <div id="googleButton"></div>
+      </div>
       <button class="oauth-btn" id="appleSignIn" type="button">Continuar con Apple</button>
     </div>
     <div class="oauth-divider">o usa tu correo</div>
@@ -635,10 +645,12 @@ async function initializeSocialLogin() {
             await enterApp(data.user);
           } catch (error) { errorBox.textContent = error.message; }
         }});
-        google.accounts.id.renderButton($("googleButton"), { theme: "outline", size: "large", shape: "rectangular", text: "continue_with", width: 320, logo_alignment: "left" });
+        google.accounts.id.renderButton($("googleButton"), { theme: "outline", size: "large", shape: "rectangular", text: "continue_with", width: Math.min(400, Math.max(200, Math.round($("googleWrap").offsetWidth))), logo_alignment: "left" });
       }
     } else {
-      $("googleButton").innerHTML = '<button class="oauth-btn" type="button" disabled>Google · falta configurar</button>';
+      $("googleFake").disabled = true;
+      $("googleFake").lastChild.textContent = " Google · falta configurar";
+      $("googleButton").hidden = true;
     }
     if (!config.appleClientId || !config.appleRedirectURI) {
       $("appleSignIn").disabled = true;
