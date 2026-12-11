@@ -1,0 +1,16 @@
+AURORA - archivos actualizados
+
+NUEVOS (public/):
+  manifest.webmanifest   datos de la app instalable
+  sw.js                  service worker (caché de la interfaz)
+  icons/                 iconos de la app (4 PNG)
+
+MODIFICADOS:
+  server.js              streaming de respuestas, modo voz, base de datos en paralelo,
+                         lista de cuentas (/api/admin/users, solo creador), cabeceras de la PWA
+  public/index.html      interfaz nueva, llamada de voz, panel de voz, cuentas, botón de instalar
+
+CÓMO SUBIRLOS:
+  1. Reemplaza/añade estos archivos en tu repositorio de GitHub (misma estructura de carpetas).
+  2. Render hará el deploy automáticamente.
+  3. No subas nunca el archivo .env.
