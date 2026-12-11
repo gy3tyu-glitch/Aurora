@@ -679,7 +679,9 @@ textarea {
 .auth-input:focus { border-color:var(--accent); }
 .oauth-buttons { display:grid; gap:9px; margin-top:15px; }
 .oauth-btn { width:100%; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--line); border-radius:11px; padding:12px; background:var(--bg); color:var(--ink); font-weight:650; cursor:pointer; }
+.oauth-btn:hover:not(:disabled) { border-color:var(--accent); }
 .oauth-btn:disabled { opacity:.55; cursor:not-allowed; }
+.guest-btn { border-color:var(--accent); color:var(--accent); }
 .oauth-divider { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:11px; margin:15px 0 3px; }
 .oauth-divider:before,.oauth-divider:after { content:""; height:1px; background:var(--line); flex:1; }
 .auth-submit { width:100%; border:0; border-radius:11px; padding:13px; margin-top:18px; background:var(--accent); color:white; font-weight:700; cursor:pointer; }
@@ -697,9 +699,10 @@ textarea {
   <div class="auth-card">
     <div class="auth-brand"><div class="orb"></div><div><div class="brand-name">Aurora</div><div class="brand-sub">Tu espacio de ideas</div></div></div>
     <h1 id="authTitle">Bienvenido a Aurora</h1>
-    <p class="auth-copy" id="authCopy">Inicia sesión con tu correo y contraseña para continuar.</p>
+    <p class="auth-copy" id="authCopy">Entra como invitado al instante o inicia sesión con tu cuenta para continuar.</p>
     <div class="auth-tabs"><button type="button" id="loginTab" class="active">Iniciar sesión</button><button type="button" id="registerTab">Crear cuenta</button></div>
     <div class="oauth-buttons">
+      <button class="oauth-btn guest-btn" id="guestSignIn" type="button">Entrar como invitado</button>
       <div id="googleButton"></div>
       <button class="oauth-btn" id="appleSignIn" type="button"><span aria-hidden="true"></span> Continuar con Apple</button>
     </div>
@@ -794,6 +797,7 @@ const sidebar = document.getElementById("sidebar");
 const backdrop = document.getElementById("backdrop");
 const modeSelect = document.getElementById("modeSelect");
 
+const GUEST_SESSION_KEY = "aurora_guest_session";
 let activeUser = null;
 let authMode = "login";
 let conversations = [];
@@ -1355,7 +1359,7 @@ function setAuthMode(mode) {
   document.getElementById("loginTab").classList.toggle("active", !registering);
   document.getElementById("registerTab").classList.toggle("active", registering);
   document.getElementById("authTitle").textContent = registering ? "Crea tu cuenta" : "Bienvenido a Aurora";
-  document.getElementById("authCopy").textContent = registering ? "Regístrate con tu correo y crea una contraseña de al menos 8 caracteres." : "Inicia sesión con tu correo y contraseña para continuar.";
+  document.getElementById("authCopy").textContent = registering ? "Regístrate con tu correo y crea una contraseña de al menos 8 caracteres." : "Entra como invitado al instante o inicia sesión con tu cuenta para continuar.";
   document.getElementById("authSubmit").textContent = registering ? "Crear cuenta" : "Entrar a Aurora";
   document.getElementById("authPassword").autocomplete = registering ? "new-password" : "current-password";
   document.getElementById("authError").textContent = "";
@@ -1363,11 +1367,23 @@ function setAuthMode(mode) {
 document.getElementById("loginTab").onclick = () => setAuthMode("login");
 document.getElementById("registerTab").onclick = () => setAuthMode("register");
 
+function createGuestUser() {
+  return { id: "guest", email: "Invitado", role: "guest", isGuest: true };
+}
+
 async function enterApp(user) {
   activeUser = user;
+  if (user?.isGuest) {
+    localStorage.setItem(GUEST_SESSION_KEY, "1");
+  } else {
+    localStorage.removeItem(GUEST_SESSION_KEY);
+  }
   document.getElementById("authScreen").hidden = true;
   document.getElementById("appShell").hidden = false;
-  document.getElementById("accountEmail").textContent = user.email + (user.role === "creator" ? " · Creador" : "");
+  const label = user.isGuest
+    ? "Invitado"
+    : user.email + (user.role === "creator" ? " · Creador" : "");
+  document.getElementById("accountEmail").textContent = label;
   document.getElementById("accountEmail").classList.toggle("creator-tag", user.role === "creator");
   loadUserData();
   document.documentElement.dataset.theme = localStorage.getItem(storageKey("theme")) || "light";
@@ -1375,12 +1391,23 @@ async function enterApp(user) {
   renderChat();
 }
 
+document.getElementById("guestSignIn").addEventListener("click", () => {
+  document.getElementById("authError").textContent = "";
+  enterApp(createGuestUser());
+});
+
 async function checkSession() {
   try {
     const response = await fetch("/api/auth/me");
     const data = await response.json();
-    if (data.authenticated && data.user) await enterApp(data.user);
+    if (data.authenticated && data.user) {
+      await enterApp(data.user);
+      return;
+    }
   } catch { /* El formulario seguirá disponible para reintentar. */ }
+  if (localStorage.getItem(GUEST_SESSION_KEY) === "1") {
+    await enterApp(createGuestUser());
+  }
 }
 
 document.getElementById("authForm").addEventListener("submit", async event => {
@@ -1404,7 +1431,10 @@ document.getElementById("authForm").addEventListener("submit", async event => {
 
 document.getElementById("logoutBtn").onclick = async () => {
   if (busy) { alert("Espera a que Aurora termine de responder."); return; }
-  await fetch("/api/auth/logout", { method: "POST" });
+  localStorage.removeItem(GUEST_SESSION_KEY);
+  try {
+    await fetch("/api/auth/logout", { method: "POST" });
+  } catch { /* Ignorar si estaba en sesión de invitado local */ }
   activeUser = null;
   conversations = [];
   current = null;
