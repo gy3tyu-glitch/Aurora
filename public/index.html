@@ -1,1019 +1,1471 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aurora — Asistente IA</title>
-  <style>
-    :root {
-      --bg: #0c0f17;
-      --panel: #141925;
-      --panel-2: #1b2232;
-      --border: #2a3349;
-      --text: #f3f5fa;
-      --muted: #9aa6bf;
-      --accent: #4f7cff;
-      --accent-2: #7c5cff;
-      --user-bg: #223561;
-      --error-bg: #2c1418;
-      --error-border: #8f2d3a;
-      --error-text: #fecdd3;
-      --ok-bg: #12291e;
-      --ok-border: #256d49;
-      --ok-text: #bbf7d0;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f2eff8">
+<title>Aurora — Tu asistente IA</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
 
-    * {
-      box-sizing: border-box;
-    }
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f2eff8;
+  --panel: #ffffff;
+  --ink: #211d31;
+  --muted: #777187;
+  --line: #e5e0ee;
+  --accent: #287d78;
+  --accent-hover: #206662;
+  --user: #e7e0f3;
+  --sidebar: #ebe7f3;
+  --code-bg: #1b1926;
+  --code-ink: #f4f2fa;
+  --danger: #c93b4b;
+}
 
-    html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14121c;
+  --panel: #201d2b;
+  --ink: #f0edf7;
+  --muted: #aaa3bb;
+  --line: #383246;
+  --accent: #65c5bd;
+  --accent-hover: #7ad4cd;
+  --user: #373047;
+  --sidebar: #1a1724;
+  --code-bg: #110f18;
+  --code-ink: #f0edf7;
+  --danger: #f06e7d;
+}
 
-    .app {
-      height: 100%;
-      display: grid;
-      grid-template-rows: auto 1fr auto;
-      max-width: 960px;
-      margin: 0 auto;
-    }
+*, *::before, *::after {
+  box-sizing: border-box;
+}
 
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 18px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      flex-wrap: wrap;
-    }
+html, body {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+body {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "DM Sans", sans-serif;
+}
 
-    .brand-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      box-shadow: 0 0 12px rgba(79, 124, 255, 0.7);
-    }
+button, textarea, select {
+  font: inherit;
+}
 
-    .brand-title {
-      font-weight: 700;
-      font-size: 1.05rem;
-      letter-spacing: 0.2px;
-    }
+.app {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  position: relative;
+}
 
-    .brand-sub {
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
+.backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 9, 15, 0.45);
+  z-index: 20;
+}
 
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+.sidebar {
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  z-index: 30;
+}
 
-    .pill-btn {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 0.82rem;
-      cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
 
-    .pill-btn:hover {
-      background: #232c40;
-      border-color: #3d4b6b;
-    }
+.orb {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: radial-gradient(circle at 30% 25%, #c8fff0, #56bdb2 48%, #51417d);
+  box-shadow: 0 0 22px #54b9ad55;
+  animation: pulse 4s infinite ease-in-out;
+}
 
-    .pill-btn.active {
-      background: rgba(79, 124, 255, 0.2);
-      border-color: var(--accent);
-      color: #cfe0ff;
-    }
+@keyframes pulse {
+  50% { transform: scale(1.07); }
+}
 
-    main {
-      overflow-y: auto;
-      padding: 20px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
+.brand-name {
+  font: 800 22px Manrope, sans-serif;
+}
 
-    .welcome {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 18px;
-    }
+.brand-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
 
-    .welcome h1 {
-      margin: 0 0 6px 0;
-      font-size: 1.2rem;
-    }
+.new-chat {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  font-weight: 700;
+  transition: background 0.15s;
+}
 
-    .welcome p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.92rem;
-      line-height: 1.45;
-    }
+[data-theme="dark"] .new-chat {
+  color: #102422;
+}
 
-    .msg {
-      display: flex;
-      flex-direction: column;
-      max-width: 86%;
-      gap: 6px;
-    }
+.new-chat:hover {
+  background: var(--accent-hover);
+}
 
-    .msg.user {
-      align-self: flex-end;
-    }
+.history-title {
+  margin: 22px 5px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
 
-    .msg.assistant {
-      align-self: flex-start;
-    }
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  flex: 1;
+  padding-right: 2px;
+}
 
-    .meta {
-      font-size: 0.75rem;
-      color: var(--muted);
-      padding: 0 4px;
-    }
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  padding-right: 4px;
+}
 
-    .bubble {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 12px 15px;
-      line-height: 1.5;
-      font-size: 0.95rem;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
+.history-item:hover,
+.history-item.active {
+  background: var(--panel);
+}
 
-    .msg.user .bubble {
-      background: var(--user-bg);
-      border-color: #395594;
-      white-space: pre-wrap;
-    }
+.history-select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
-    .bubble.error {
-      background: var(--error-bg);
-      border-color: var(--error-border);
-      color: var(--error-text);
-    }
+.history-del {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 7px;
+  opacity: 0.7;
+  font-size: 13px;
+}
 
-    .bubble.image-bubble {
-      white-space: normal;
-    }
+.history-del:hover {
+  color: var(--danger);
+  opacity: 1;
+}
 
-    .bubble img {
-      display: block;
-      max-width: 100%;
-      width: 100%;
-      max-height: 520px;
-      object-fit: contain;
-      border-radius: 12px;
-      margin-top: 10px;
-      background: #090c12;
-    }
+.side-bottom {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 
-    .img-toolbar {
-      margin-top: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 0.84rem;
-    }
+.side-bottom button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 9px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+}
 
-    .download-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      border-radius: 8px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      color: #a9c7ff;
-      text-decoration: none;
-      font-weight: 500;
-    }
+.side-bottom button:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
 
-    .download-link:hover {
-      border-color: var(--accent);
-      color: #ffffff;
-    }
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
 
-    footer {
-      background: var(--panel);
-      border-top: 1px solid var(--border);
-      padding: 12px 18px 16px;
-    }
+header {
+  flex: 0 0 66px;
+  min-height: 66px;
+  height: 66px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 12px;
+}
 
-    .composer-tools {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-      flex-wrap: wrap;
-      font-size: 0.84rem;
-      color: var(--muted);
-    }
+.menu-btn {
+  display: none;
+}
 
-    select {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 0.84rem;
-      cursor: pointer;
-    }
+.header-title {
+  font-weight: 700;
+}
 
-    .composer-row {
-      display: flex;
-      align-items: flex-end;
-      gap: 8px;
-    }
+.status {
+  font-size: 11px;
+  color: var(--muted);
+}
 
-    textarea {
-      flex: 1;
-      resize: none;
-      min-height: 46px;
-      max-height: 150px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.95rem;
-      line-height: 1.4;
-      outline: none;
-    }
+.spacer {
+  flex: 1;
+}
 
-    textarea:focus {
-      border-color: var(--accent);
-    }
+.mode-select {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
 
-    .action-btn {
-      height: 46px;
-      min-width: 46px;
-      padding: 0 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      color: var(--text);
-      font-size: 1.05rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.15s ease, transform 0.05s ease, border-color 0.15s ease;
-    }
+.icon-btn {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px 11px;
+  cursor: pointer;
+}
 
-    .action-btn:hover:not(:disabled) {
-      background: #252f46;
-      border-color: #3f5075;
-    }
+.icon-btn:hover {
+  border-color: var(--accent);
+}
 
-    .action-btn:active:not(:disabled) {
-      transform: scale(0.98);
-    }
+.content {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: scroll;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  padding: 26px 18px;
+}
 
-    .action-btn.send-btn {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #ffffff;
-    }
+.chat {
+  max-width: 820px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
 
-    .action-btn.send-btn:hover:not(:disabled) {
-      background: #3d6be8;
-    }
+.welcome {
+  text-align: center;
+  margin: auto;
+  padding: 40px 0;
+}
 
-    .action-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
+.welcome .orb {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 20px;
+}
 
-    .hint {
-      margin-top: 8px;
-      font-size: 0.76rem;
-      color: var(--muted);
-    }
+h1 {
+  font: 800 34px Manrope, sans-serif;
+  margin: 0 0 12px;
+}
 
-    /* Modal de Iniciar sesión */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(6, 9, 15, 0.72);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 50;
-    }
+.welcome p {
+  color: var(--muted);
+  line-height: 1.6;
+  max-width: 520px;
+  margin: 0 auto 26px;
+}
 
-    .modal-backdrop.open {
-      display: flex;
-    }
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  max-width: 620px;
+  margin: auto;
+}
 
-    .modal-card {
-      width: 100%;
-      max-width: 400px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
+.suggestion {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 14px 16px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s;
+}
 
-    .modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
+.suggestion:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
 
-    .modal-header h2 {
-      margin: 0;
-      font-size: 1.08rem;
-    }
+.message {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
 
-    .close-btn {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      font-size: 1.2rem;
-      cursor: pointer;
-      padding: 4px 8px;
-      border-radius: 8px;
-    }
+.message.user {
+  flex-direction: row-reverse;
+}
 
-    .close-btn:hover {
-      background: var(--panel-2);
-      color: var(--text);
-    }
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+}
 
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 0.85rem;
-    }
+.assistant .avatar {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+}
 
-    .field label {
-      color: var(--muted);
-    }
+[data-theme="dark"] .assistant .avatar {
+  color: #102422;
+}
 
-    .field input {
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      color: var(--text);
-      font-size: 0.92rem;
-      outline: none;
-    }
+.bubble-wrap {
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 
-    .field input:focus {
-      border-color: var(--accent);
-    }
+.message.user .bubble-wrap {
+  align-items: flex-end;
+}
 
-    .modal-status {
-      font-size: 0.82rem;
-      padding: 8px 10px;
-      border-radius: 8px;
-      display: none;
-    }
+.bubble {
+  padding: 13px 16px;
+  border-radius: 16px;
+  line-height: 1.65;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
 
-    .modal-status.error {
-      display: block;
-      background: var(--error-bg);
-      border: 1px solid var(--error-border);
-      color: var(--error-text);
-    }
+.assistant .bubble {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top-left-radius: 4px;
+}
 
-    .modal-status.ok {
-      display: block;
-      background: var(--ok-bg);
-      border: 1px solid var(--ok-border);
-      color: var(--ok-text);
-    }
+.user .bubble {
+  background: var(--user);
+  border-top-right-radius: 4px;
+  white-space: pre-wrap;
+}
 
-    .modal-actions {
-      display: flex;
-      gap: 8px;
-      justify-content: flex-end;
-      flex-wrap: wrap;
-    }
+.bubble p {
+  margin: 0 0 10px;
+}
 
-    .btn-secondary {
-      padding: 9px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      color: var(--text);
-      font-size: 0.88rem;
-      cursor: pointer;
-    }
+.bubble p:last-child {
+  margin-bottom: 0;
+}
 
-    .btn-primary {
-      padding: 9px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--accent);
-      background: var(--accent);
-      color: #ffffff;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
+.bubble ul {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
 
-    @media (max-width: 600px) {
-      .msg {
-        max-width: 95%;
-      }
-      main, header, footer {
-        padding-left: 12px;
-        padding-right: 12px;
-      }
-    }
-  </style>
+.bubble li {
+  margin-bottom: 4px;
+}
+
+.generated-image {
+  display: block;
+  max-width: 100%;
+  max-height: 460px;
+  border-radius: 12px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.image-download {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.image-download:hover {
+  text-decoration: underline;
+}
+
+.inline-code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  background: rgba(127, 127, 150, 0.16);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+.code-block {
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border-radius: 11px;
+  margin: 10px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: #b7b1ca;
+  background: rgba(255, 255, 255, 0.04);
+  font-family: "JetBrains Mono", monospace;
+}
+
+.copy-mini {
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.code-block pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.msg-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.action-chip {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.action-chip:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.composer-wrap {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 1;
+  padding: 10px 18px 18px;
+}
+
+.composer {
+  max-width: 820px;
+  margin: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 4px 20px rgba(20, 18, 28, 0.04);
+}
+
+.ratio-select {
+  height: 42px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 11px;
+  padding: 0 8px;
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.art-btn {
+  width: 43px;
+  height: 43px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 17px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.art-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.art-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+textarea {
+  flex: 1;
+  resize: none;
+  min-height: 42px;
+  max-height: 160px;
+  border: 0;
+  outline: none;
+  padding: 10px 12px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.send {
+  width: 43px;
+  height: 43px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 17px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .send {
+  color: #102422;
+}
+
+.send.stop {
+  background: var(--danger);
+  color: #fff;
+}
+
+.note {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+@media (max-width: 740px) {
+  .main { min-height: 0; height: 100dvh; }
+  .content { min-height: 0; overflow-y: scroll; }
+
+  .app {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 270px;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+  }
+  .backdrop.show {
+    display: block;
+  }
+  .menu-btn {
+    display: inline-block;
+  }
+  header {
+    padding: 0 12px;
+  }
+  .suggestions {
+    grid-template-columns: 1fr;
+  }
+  h1 {
+    font-size: 27px;
+  }
+  .bubble-wrap {
+    max-width: 90%;
+  }
+}
+
+.auth-screen {
+  min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(circle at 15% 10%, #c9eee8 0, transparent 32%), var(--bg);
+}
+.auth-card {
+  width: min(420px, 100%); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 22px; padding: 30px; box-shadow: 0 18px 60px rgba(30, 25, 50, .12);
+}
+.auth-brand { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
+.auth-card h1 { font-size:27px; margin:0 0 7px; }
+.auth-copy { color:var(--muted); font-size:13px; line-height:1.5; margin:0 0 20px; }
+.auth-tabs { display:flex; gap:8px; margin-bottom:18px; }
+.auth-tabs button { flex:1; border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:10px; padding:10px; cursor:pointer; }
+.auth-tabs button.active { background:var(--accent); color:white; border-color:var(--accent); }
+.auth-field { display:block; font-size:12px; font-weight:700; margin:13px 0 6px; }
+.auth-input { width:100%; border:1px solid var(--line); border-radius:10px; padding:12px; background:var(--bg); color:var(--ink); outline:none; }
+.auth-input:focus { border-color:var(--accent); }
+.oauth-buttons { display:grid; gap:9px; margin-top:15px; }
+.oauth-btn { width:100%; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--line); border-radius:11px; padding:12px; background:var(--bg); color:var(--ink); font-weight:650; cursor:pointer; }
+.oauth-btn:disabled { opacity:.55; cursor:not-allowed; }
+.oauth-divider { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:11px; margin:15px 0 3px; }
+.oauth-divider:before,.oauth-divider:after { content:""; height:1px; background:var(--line); flex:1; }
+.auth-submit { width:100%; border:0; border-radius:11px; padding:13px; margin-top:18px; background:var(--accent); color:white; font-weight:700; cursor:pointer; }
+.auth-error { min-height:18px; color:var(--danger); font-size:12px; margin-top:10px; }
+.account-area { display:flex; align-items:center; gap:8px; }
+.account-email { color:var(--muted); font-size:11px; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.creator-tag { color:var(--accent); font-weight:700; }
+.credit { text-align:center; font-size:10px; color:var(--muted); margin-top:5px; }
+[hidden] { display:none !important; }
+</style>
 </head>
-<body>
-  <div class="app">
-    <header>
-      <div class="brand">
-        <span class="brand-dot"></span>
-        <div>
-          <div class="brand-title">Aurora</div>
-          <div id="sessionSub" class="brand-sub">Invitado · Chat e Imágenes</div>
-        </div>
-      </div>
 
-      <div class="header-actions">
-        <button id="loginOpenBtn" class="pill-btn" type="button">Iniciar sesión</button>
-        <button id="voiceToggleBtn" class="pill-btn" type="button">Voz: OFF</button>
-        <button id="clearChatBtn" class="pill-btn" type="button">Limpiar chat</button>
+<body>
+<section class="auth-screen" id="authScreen">
+  <div class="auth-card">
+    <div class="auth-brand"><div class="orb"></div><div><div class="brand-name">Aurora</div><div class="brand-sub">Tu espacio de ideas</div></div></div>
+    <h1 id="authTitle">Bienvenido a Aurora</h1>
+    <p class="auth-copy" id="authCopy">Inicia sesión con tu correo y contraseña para continuar.</p>
+    <div class="auth-tabs"><button type="button" id="loginTab" class="active">Iniciar sesión</button><button type="button" id="registerTab">Crear cuenta</button></div>
+    <div class="oauth-buttons">
+      <div id="googleButton"></div>
+      <button class="oauth-btn" id="appleSignIn" type="button"><span aria-hidden="true"></span> Continuar con Apple</button>
+    </div>
+    <div class="oauth-divider">o usa tu correo</div>
+    <form id="authForm">
+      <label class="auth-field" for="authEmail">Correo electrónico</label>
+      <input class="auth-input" id="authEmail" type="email" autocomplete="email" required placeholder="tucorreo@ejemplo.com">
+      <label class="auth-field" for="authPassword">Contraseña</label>
+      <input class="auth-input" id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="Mínimo 8 caracteres">
+      <button class="auth-submit" id="authSubmit" type="submit">Entrar a Aurora</button>
+      <div class="auth-error" id="authError" role="alert"></div>
+    </form>
+    <p class="credit">Creado por Jimmy Gaona, Claude, ChatGPT y Gemini</p>
+  </div>
+</section>
+
+<div class="app" id="appShell" hidden>
+  <div class="backdrop" id="backdrop"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="orb"></div>
+      <div>
+        <div class="brand-name">Aurora</div>
+        <div class="brand-sub">Tu espacio de ideas</div>
       </div>
+    </div>
+
+    <button class="new-chat" id="newChat" type="button">＋ Nueva conversación</button>
+
+    <div class="history-title">Historial</div>
+    <div class="history" id="history"></div>
+
+    <div class="side-bottom">
+      <button id="theme" type="button">◐ Cambiar apariencia</button>
+      <button id="clear" type="button">⌫ Borrar todo el historial</button>
+    </div>
+  </aside>
+
+  <section class="main">
+    <header>
+      <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Abrir historial">☰</button>
+      <div>
+        <div class="header-title">Aurora</div>
+        <div class="status" id="status">Lista para conversar</div>
+      </div>
+      <div class="spacer"></div>
+      <select class="mode-select" id="modeSelect" aria-label="Modo de respuesta">
+        <option value="balanced">Modo: Equilibrada</option>
+        <option value="creative">Modo: Creativa</option>
+        <option value="code">Modo: Código y Lógica</option>
+      </select>
+      <div class="account-area"><span class="account-email" id="accountEmail"></span><button class="icon-btn" id="logoutBtn" type="button">Salir</button></div>
+      <button class="icon-btn" id="themeTop" type="button" title="Cambiar tema">◐</button>
     </header>
 
-    <main id="chatContainer">
-      <div class="welcome" id="welcomeCard">
-        <h1>Hola, soy Aurora</h1>
-        <p>
-          Escribe un mensaje para conversar o describe una escena y pulsa <strong>🎨</strong>
-          para generar una imagen con el formato elegido. Puedes iniciar sesión desde la barra superior.
-        </p>
-      </div>
+    <main class="content" id="scroll">
+      <div class="chat" id="chat"></div>
     </main>
 
-    <footer>
-      <div class="composer-tools">
-        <label for="modeSelect">Modo:</label>
-        <select id="modeSelect">
-          <option value="equilibrado" selected>Equilibrado</option>
-          <option value="rapido">Rápido</option>
-          <option value="creativo">Creativo</option>
-          <option value="analitico">Analítico</option>
-        </select>
-
-        <label for="aspectRatioSelect">Formato 🎨:</label>
-        <select id="aspectRatioSelect">
+    <div class="composer-wrap">
+      <form class="composer" id="form">
+        <textarea
+          id="input"
+          rows="1"
+          placeholder="Escribe un mensaje o describe una imagen para Aurora..."
+        ></textarea>
+        <select class="ratio-select" id="ratioSelect" aria-label="Formato de imagen">
           <option value="1:1" selected>1:1</option>
           <option value="16:9">16:9</option>
           <option value="9:16">9:16</option>
         </select>
-      </div>
-
-      <div class="composer-row">
-        <textarea
-          id="promptInput"
-          rows="1"
-          placeholder="Escribe un mensaje o describe una imagen para Aurora..."
-        ></textarea>
-
-        <button
-          id="imageBtn"
-          class="action-btn"
-          type="button"
-          title="Generar imagen con el texto escrito"
-          aria-label="Generar imagen"
-        >🎨</button>
-
-        <button
-          id="sendBtn"
-          class="action-btn send-btn"
-          type="button"
-          title="Enviar mensaje"
-          aria-label="Enviar mensaje"
-        >➤</button>
-      </div>
-
-      <div class="hint">
-        Enter para enviar mensaje · Shift + Enter para salto de línea · Botón 🎨 para generar imagen.
-      </div>
-    </footer>
-  </div>
-
-  <!-- Modal Iniciar sesión -->
-  <div id="loginModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="loginModalTitle">Iniciar sesión en Aurora</h2>
-        <button id="loginCloseBtn" class="close-btn" type="button" aria-label="Cerrar">✕</button>
-      </div>
-
-      <form id="loginForm" style="display:flex; flex-direction:column; gap:12px;">
-        <div class="field">
-          <label for="loginNameInput">Nombre o usuario</label>
-          <input id="loginNameInput" type="text" placeholder="Ej. Jimmy" required />
-        </div>
-
-        <div class="field">
-          <label for="loginEmailInput">Correo o identificador (opcional)</label>
-          <input id="loginEmailInput" type="text" placeholder="Ej. usuario@correo.com" />
-        </div>
-
-        <div class="field">
-          <label for="loginPasswordInput">Contraseña (opcional)</label>
-          <input id="loginPasswordInput" type="password" placeholder="••••••••" />
-        </div>
-
-        <div id="loginStatus" class="modal-status"></div>
-
-        <div class="modal-actions">
-          <button id="logoutBtn" class="btn-secondary" type="button" style="display:none;">Cerrar sesión</button>
-          <button id="loginCancelBtn" class="btn-secondary" type="button">Cancelar</button>
-          <button id="loginSubmitBtn" class="btn-primary" type="submit">Entrar</button>
-        </div>
+        <button class="art-btn" id="artBtn" type="button" title="Generar imagen">🎨</button>
+        <button class="send" id="send" type="submit" title="Enviar">➤</button>
       </form>
+      <div class="note">Aurora utiliza inteligencia artificial. Verifica datos importantes.</div>
+      <div class="credit">Creado por Jimmy Gaona, Claude, ChatGPT y Gemini</div>
     </div>
-  </div>
+  </section>
+</div>
 
-  <script>
-    const STORAGE_KEY = "aurora_chat_history_v1";
-    const SESSION_KEY = "aurora_user_session_v1";
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js" async defer></script>
+<script>
+const chat = document.getElementById("chat");
+const input = document.getElementById("input");
+const send = document.getElementById("send");
+const artBtn = document.getElementById("artBtn");
+const ratioSelect = document.getElementById("ratioSelect");
+const statusEl = document.getElementById("status");
+const sidebar = document.getElementById("sidebar");
+const backdrop = document.getElementById("backdrop");
+const modeSelect = document.getElementById("modeSelect");
 
-    const chatContainer = document.getElementById("chatContainer");
-    const welcomeCard = document.getElementById("welcomeCard");
-    const promptInput = document.getElementById("promptInput");
-    const sendBtn = document.getElementById("sendBtn");
-    const imageBtn = document.getElementById("imageBtn");
-    const modeSelect = document.getElementById("modeSelect");
-    const aspectRatioSelect = document.getElementById("aspectRatioSelect");
-    const voiceToggleBtn = document.getElementById("voiceToggleBtn");
-    const clearChatBtn = document.getElementById("clearChatBtn");
+let activeUser = null;
+let authMode = "login";
+let conversations = [];
+let current = null;
+function storageKey(name) { return `aurora_${activeUser?.id || "guest"}_${name}`; }
+function loadUserData() {
+  try { conversations = JSON.parse(localStorage.getItem(storageKey("history")) || "[]"); } catch { conversations = []; }
+  current = Number(localStorage.getItem(storageKey("current"))) || null;
+  if (!conversations.some(c => c.id === current)) current = null;
+}
 
-    const sessionSub = document.getElementById("sessionSub");
-    const loginOpenBtn = document.getElementById("loginOpenBtn");
-    const loginModal = document.getElementById("loginModal");
-    const loginCloseBtn = document.getElementById("loginCloseBtn");
-    const loginCancelBtn = document.getElementById("loginCancelBtn");
-    const loginForm = document.getElementById("loginForm");
-    const loginNameInput = document.getElementById("loginNameInput");
-    const loginEmailInput = document.getElementById("loginEmailInput");
-    const loginPasswordInput = document.getElementById("loginPasswordInput");
-    const loginStatus = document.getElementById("loginStatus");
-    const logoutBtn = document.getElementById("logoutBtn");
+let busy = false;
+let controller = null;
 
-    let voiceEnabled = false;
-    let isBusy = false;
-    let messages = [];
-    let currentUser = null;
+function toggleSidebar(open) {
+  const show = typeof open === "boolean" ? open : !sidebar.classList.contains("open");
+  sidebar.classList.toggle("open", show);
+  backdrop.classList.toggle("show", show);
+}
 
-    function loadSession() {
-      try {
-        const raw = localStorage.getItem(SESSION_KEY);
-        currentUser = raw ? JSON.parse(raw) : null;
-      } catch {
-        currentUser = null;
-      }
-      renderSessionUI();
+function save() {
+  try {
+    localStorage.setItem(storageKey("history"), JSON.stringify(conversations));
+  } catch {
+    // Si una imagen base64 excede la cuota de localStorage, evitamos romper la app
+  }
+  if (current) {
+    localStorage.setItem(storageKey("current"), String(current));
+  } else {
+    localStorage.removeItem(storageKey("current"));
+  }
+  renderHistory();
+}
+
+function getCurrent() {
+  return conversations.find(c => c.id === current);
+}
+
+function deleteConversation(id) {
+  if (busy) return;
+  conversations = conversations.filter(c => c.id !== id);
+  if (current === id) {
+    current = conversations.length ? conversations[conversations.length - 1].id : null;
+  }
+  save();
+  renderChat();
+}
+
+function renderHistory() {
+  const box = document.getElementById("history");
+  box.replaceChildren();
+
+  conversations.slice().reverse().forEach(c => {
+    const item = document.createElement("div");
+    item.className = "history-item" + (c.id === current ? " active" : "");
+
+    const selectBtn = document.createElement("button");
+    selectBtn.type = "button";
+    selectBtn.className = "history-select";
+    selectBtn.textContent = c.title;
+    selectBtn.onclick = () => {
+      if (busy) return;
+      current = c.id;
+      save();
+      renderChat();
+      toggleSidebar(false);
+    };
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "history-del";
+    delBtn.textContent = "✕";
+    delBtn.title = "Eliminar conversación";
+    delBtn.onclick = (e) => {
+      e.stopPropagation();
+      deleteConversation(c.id);
+    };
+
+    item.append(selectBtn, delBtn);
+    box.appendChild(item);
+  });
+}
+
+function welcome() {
+  chat.replaceChildren();
+
+  const section = document.createElement("div");
+  section.className = "welcome";
+
+  const orb = document.createElement("div");
+  orb.className = "orb";
+
+  const title = document.createElement("h1");
+  title.textContent = "Hola, soy Aurora";
+
+  const description = document.createElement("p");
+  description.textContent =
+    "Pregúntame lo que quieras o describe una imagen y pulsa 🎨. Estoy lista para ayudarte a crear, programar, estudiar o resolver ideas paso a paso.";
+
+  const suggestions = document.createElement("div");
+  suggestions.className = "suggestions";
+
+  [
+    "Explícame cómo funcionan los agujeros negros",
+    "Dame 5 ideas creativas para una app web",
+    "Ayúdame a redactar un correo profesional",
+    "Enséñame un truco útil de JavaScript"
+  ].forEach(text => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "suggestion";
+    button.textContent = text;
+    button.onclick = () => {
+      input.value = text;
+      sendMessage();
+    };
+    suggestions.appendChild(button);
+  });
+
+  section.append(orb, title, description, suggestions);
+  chat.appendChild(section);
+}
+
+/* Renderizador seguro (sin innerHTML) para bloques de código, listas y negritas */
+function renderInline(parent, text) {
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0;
+  let match;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > last) {
+      parent.appendChild(document.createTextNode(text.slice(last, match.index)));
     }
+    const token = match[0];
+    if (token.startsWith("**")) {
+      const strong = document.createElement("strong");
+      strong.textContent = token.slice(2, -2);
+      parent.appendChild(strong);
+    } else if (token.startsWith("`")) {
+      const code = document.createElement("code");
+      code.className = "inline-code";
+      code.textContent = token.slice(1, -1);
+      parent.appendChild(code);
+    }
+    last = regex.lastIndex;
+  }
 
-    function saveSession(user) {
-      currentUser = user;
-      try {
-        if (user) {
-          localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-        } else {
-          localStorage.removeItem(SESSION_KEY);
+  if (last < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+}
+
+function renderRichText(container, raw) {
+  container.replaceChildren();
+  const parts = raw.split(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g);
+
+  for (let i = 0; i < parts.length; i += 3) {
+    const plain = parts[i] || "";
+    const lines = plain.split("\n");
+    let ul = null;
+
+    lines.forEach(line => {
+      const trimmed = line.trim();
+      if (/^[-*•]\s+/.test(trimmed)) {
+        if (!ul) {
+          ul = document.createElement("ul");
+          container.appendChild(ul);
         }
-      } catch {
-        // Ignorar errores de almacenamiento
-      }
-      renderSessionUI();
-    }
-
-    function renderSessionUI() {
-      if (currentUser && currentUser.name) {
-        loginOpenBtn.textContent = currentUser.name;
-        loginOpenBtn.classList.add("active");
-        sessionSub.textContent = `Sesión: ${currentUser.name} · Chat e Imágenes`;
-        logoutBtn.style.display = "inline-block";
+        const li = document.createElement("li");
+        renderInline(li, trimmed.replace(/^[-*•]\s+/, ""));
+        ul.appendChild(li);
       } else {
-        loginOpenBtn.textContent = "Iniciar sesión";
-        loginOpenBtn.classList.remove("active");
-        sessionSub.textContent = "Invitado · Chat e Imágenes";
-        logoutBtn.style.display = "none";
-      }
-    }
-
-    function openLoginModal() {
-      loginStatus.className = "modal-status";
-      loginStatus.textContent = "";
-      loginNameInput.value = currentUser?.name || "";
-      loginEmailInput.value = currentUser?.email || "";
-      loginPasswordInput.value = "";
-      loginModal.classList.add("open");
-      loginNameInput.focus();
-    }
-
-    function closeLoginModal() {
-      loginModal.classList.remove("open");
-    }
-
-    function saveHistory() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-60)));
-      } catch {
-        // Ignorar errores de cuota de almacenamiento
-      }
-    }
-
-    function speakText(text) {
-      if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
-      try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = "es-ES";
-        window.speechSynthesis.speak(utter);
-      } catch {
-        // Ignorar si el navegador bloquea síntesis de voz
-      }
-    }
-
-    function autoResizeTextarea() {
-      promptInput.style.height = "auto";
-      promptInput.style.height = Math.min(promptInput.scrollHeight, 150) + "px";
-    }
-
-    function extensionFromMime(mimeType) {
-      const m = String(mimeType || "").toLowerCase();
-      if (m.includes("jpeg") || m.includes("jpg")) return "jpg";
-      if (m.includes("webp")) return "webp";
-      return "png";
-    }
-
-    function createMessageElement(msg) {
-      const wrapper = document.createElement("div");
-      wrapper.className = `msg ${msg.role === "user" ? "user" : "assistant"}`;
-
-      const meta = document.createElement("div");
-      meta.className = "meta";
-      meta.textContent = msg.role === "user" ? (currentUser?.name || "Tú") : "Aurora";
-      wrapper.appendChild(meta);
-
-      const bubble = document.createElement("div");
-      bubble.className = "bubble";
-
-      if (msg.isError) {
-        bubble.classList.add("error");
-      }
-
-      if (msg.type === "image" && msg.imageDataUrl) {
-        bubble.classList.add("image-bubble");
-
-        const captionEl = document.createElement("div");
-        captionEl.textContent = msg.caption || msg.text || "Imagen generada";
-        bubble.appendChild(captionEl);
-
-        const imgEl = document.createElement("img");
-        imgEl.src = msg.imageDataUrl;
-        imgEl.alt = msg.caption || "Imagen generada por Aurora";
-        bubble.appendChild(imgEl);
-
-        const toolbar = document.createElement("div");
-        toolbar.className = "img-toolbar";
-
-        const modelLabel = document.createElement("span");
-        modelLabel.style.color = "var(--muted)";
-        modelLabel.textContent = msg.model ? `Modelo: ${msg.model}` : "Cloudflare Workers AI";
-
-        const downloadLink = document.createElement("a");
-        downloadLink.className = "download-link";
-        downloadLink.href = msg.imageDataUrl;
-        downloadLink.download = `aurora-${Date.now()}.${extensionFromMime(msg.mimeType)}`;
-        downloadLink.textContent = "⬇ Descargar imagen";
-
-        toolbar.appendChild(modelLabel);
-        toolbar.appendChild(downloadLink);
-        bubble.appendChild(toolbar);
-      } else {
-        bubble.textContent = msg.text || "";
-      }
-
-      wrapper.appendChild(bubble);
-      return { wrapper, bubble };
-    }
-
-    function addMessage(msg, { persist = true, speak = false } = {}) {
-      if (welcomeCard && welcomeCard.parentNode) {
-        welcomeCard.remove();
-      }
-      const { wrapper, bubble } = createMessageElement(msg);
-      chatContainer.appendChild(wrapper);
-      chatContainer.scrollTop = chatContainer.scrollHeight;
-
-      if (persist) {
-        messages.push(msg);
-        saveHistory();
-      }
-      if (speak && msg.role === "assistant" && !msg.isError && msg.text) {
-        speakText(msg.text);
-      }
-      return { wrapper, bubble };
-    }
-
-    function setControlsDisabled(disabled) {
-      isBusy = disabled;
-      sendBtn.disabled = disabled;
-      imageBtn.disabled = disabled;
-      promptInput.disabled = disabled;
-    }
-
-    async function parseJsonSafe(response) {
-      const raw = await response.text();
-      try {
-        return { raw, data: JSON.parse(raw) };
-      } catch {
-        return { raw, data: null };
-      }
-    }
-
-    async function handleSendText() {
-      if (isBusy) return;
-      const text = promptInput.value.trim();
-      if (!text) {
-        promptInput.focus();
-        return;
-      }
-
-      promptInput.value = "";
-      autoResizeTextarea();
-
-      addMessage({ role: "user", type: "text", text });
-      setControlsDisabled(true);
-
-      const { bubble: tempBubble } = addMessage(
-        { role: "assistant", type: "text", text: "Pensando..." },
-        { persist: false }
-      );
-
-      try {
-        const historyPayload = messages
-          .filter((m) => m.type === "text" && !m.isError)
-          .slice(-12)
-          .map((m) => ({ role: m.role, content: m.text }));
-
-        const response = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: text,
-            mode: modeSelect.value,
-            user: currentUser,
-            history: historyPayload
-          })
-        });
-
-        const { raw, data } = await parseJsonSafe(response);
-
-        if (!response.ok || (data && data.ok === false)) {
-          const errMsg =
-            (data && (data.error || data.message)) ||
-            raw ||
-            `Error HTTP ${response.status}`;
-          throw new Error(errMsg);
+        ul = null;
+        if (trimmed) {
+          const p = document.createElement("p");
+          renderInline(p, line);
+          container.appendChild(p);
         }
-
-        const replyText =
-          (data && (data.reply || data.response || data.text || data.message)) ||
-          raw ||
-          "Sin respuesta.";
-
-        tempBubble.textContent = replyText;
-        messages.push({ role: "assistant", type: "text", text: replyText });
-        saveHistory();
-        speakText(replyText);
-      } catch (err) {
-        tempBubble.classList.add("error");
-        const errText = `Error en el chat: ${err.message}`;
-        tempBubble.textContent = errText;
-        messages.push({ role: "assistant", type: "text", text: errText, isError: true });
-        saveHistory();
-      } finally {
-        setControlsDisabled(false);
-        promptInput.focus();
       }
+    });
+
+    if (i + 2 < parts.length) {
+      const lang = parts[i + 1] || "código";
+      const codeText = parts[i + 2];
+
+      const block = document.createElement("div");
+      block.className = "code-block";
+
+      const head = document.createElement("div");
+      head.className = "code-head";
+
+      const label = document.createElement("span");
+      label.textContent = lang;
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "copy-mini";
+      copyBtn.textContent = "Copiar";
+      copyBtn.onclick = () => {
+        navigator.clipboard.writeText(codeText);
+        copyBtn.textContent = "¡Copiado!";
+        setTimeout(() => (copyBtn.textContent = "Copiar"), 1500);
+      };
+
+      head.append(label, copyBtn);
+
+      const pre = document.createElement("pre");
+      const codeEl = document.createElement("code");
+      codeEl.textContent = codeText;
+      pre.appendChild(codeEl);
+
+      block.append(head, pre);
+      container.appendChild(block);
+    }
+  }
+}
+
+function extFromMime(mimeType) {
+  const m = String(mimeType || "").toLowerCase();
+  if (m.includes("jpeg") || m.includes("jpg")) return "jpg";
+  if (m.includes("webp")) return "webp";
+  return "png";
+}
+
+function renderImageBubble(container, msg) {
+  container.replaceChildren();
+  const caption = msg.caption || msg.content || "Imagen generada";
+
+  const p = document.createElement("p");
+  p.textContent = caption;
+  container.appendChild(p);
+
+  if (msg.imageDataUrl) {
+    const img = document.createElement("img");
+    img.src = msg.imageDataUrl;
+    img.alt = caption;
+    img.className = "generated-image";
+    container.appendChild(img);
+
+    const downloadLink = document.createElement("a");
+    downloadLink.href = msg.imageDataUrl;
+    downloadLink.download = `aurora-${Date.now()}.${extFromMime(msg.mimeType)}`;
+    downloadLink.className = "image-download";
+    downloadLink.textContent = "⬇ Descargar imagen";
+    container.appendChild(downloadLink);
+  }
+}
+
+function bubble(role, msgOrText) {
+  const msg = typeof msgOrText === "string"
+    ? { role, type: "text", content: msgOrText }
+    : msgOrText;
+
+  const row = document.createElement("div");
+  row.className = "message " + role;
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  avatar.textContent = role === "user" ? "Tú" : "A";
+
+  const wrap = document.createElement("div");
+  wrap.className = "bubble-wrap";
+
+  const content = document.createElement("div");
+  content.className = "bubble";
+
+  if (msg.type === "image" && msg.imageDataUrl) {
+    renderImageBubble(content, msg);
+    content.dataset.raw = msg.caption || msg.content || "";
+  } else if (role === "assistant") {
+    renderRichText(content, msg.content || "");
+    content.dataset.raw = msg.content || "";
+  } else {
+    content.textContent = msg.content || "";
+    content.dataset.raw = msg.content || "";
+  }
+
+  wrap.appendChild(content);
+
+  if (role === "assistant") {
+    const actions = document.createElement("div");
+    actions.className = "msg-actions";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "action-chip";
+    copyBtn.textContent = "Copiar respuesta";
+    copyBtn.onclick = () => {
+      navigator.clipboard.writeText(content.dataset.raw || "");
+      copyBtn.textContent = "Copiada ✓";
+      setTimeout(() => (copyBtn.textContent = "Copiar respuesta"), 1500);
+    };
+
+    actions.appendChild(copyBtn);
+    wrap.appendChild(actions);
+  }
+
+  row.append(avatar, wrap);
+  chat.appendChild(row);
+
+  const scroller = document.getElementById("scroll");
+  scroller.scrollTop = scroller.scrollHeight;
+
+  return content;
+}
+
+function renderChat() {
+  const c = getCurrent();
+  chat.replaceChildren();
+
+  if (!c) {
+    welcome();
+    return;
+  }
+
+  c.messages.forEach(m => bubble(m.role, m));
+  requestAnimationFrame(() => {
+    const scroller = document.getElementById("scroll");
+    scroller.scrollTop = scroller.scrollHeight;
+  });
+}
+
+function setBusyState(state) {
+  busy = state;
+  artBtn.disabled = state;
+  if (state) {
+    send.textContent = "■";
+    send.title = "Detener respuesta";
+    send.classList.add("stop");
+  } else {
+    send.textContent = "➤";
+    send.title = "Enviar";
+    send.classList.remove("stop");
+  }
+}
+
+function ensureConversationForPrompt(titleText) {
+  let conversation = getCurrent();
+  if (!conversation) {
+    conversation = {
+      id: Date.now(),
+      title: String(titleText || "Nueva conversación").slice(0, 38),
+      messages: []
+    };
+    conversations.push(conversation);
+    current = conversation.id;
+  }
+  return conversation;
+}
+
+async function generateImage() {
+  if (busy) return;
+  const prompt = input.value.trim();
+  const aspectRatio = ratioSelect.value;
+
+  if (!prompt) {
+    input.focus();
+    statusEl.textContent = "Escribe una descripción para generar la imagen";
+    return;
+  }
+
+  const conversation = ensureConversationForPrompt(`🎨 ${prompt}`);
+  conversation.messages.push({
+    role: "user",
+    type: "text",
+    content: `🎨 ${prompt} (${aspectRatio})`
+  });
+
+  input.value = "";
+  input.style.height = "auto";
+  renderChat();
+  save();
+
+  setBusyState(true);
+  statusEl.textContent = "Aurora está generando la imagen...";
+  controller = new AbortController();
+
+  const output = bubble("assistant", "Aurora está generando tu imagen...");
+
+  try {
+    const response = await fetch("/api/images/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({ prompt, aspectRatio })
+    });
+
+    const rawBody = await response.text();
+    let data = {};
+    try {
+      data = rawBody ? JSON.parse(rawBody) : {};
+    } catch {
+      throw new Error(rawBody || `Error HTTP ${response.status}`);
     }
 
-    async function handleGenerateImage() {
-      if (isBusy) return;
-      const prompt = promptInput.value.trim();
-      const aspectRatio = aspectRatioSelect.value;
+    if (!response.ok || data.ok === false || !data.imageDataUrl) {
+      throw new Error(data.error || `Error al generar la imagen (${response.status}).`);
+    }
 
-      if (!prompt) {
-        promptInput.focus();
-        return;
-      }
+    const imgMsg = {
+      role: "assistant",
+      type: "image",
+      caption: data.caption || prompt,
+      content: data.caption || prompt,
+      imageDataUrl: data.imageDataUrl,
+      mimeType: data.mimeType || "image/png",
+      model: data.model || ""
+    };
 
-      promptInput.value = "";
-      autoResizeTextarea();
+    output.dataset.raw = imgMsg.caption;
+    renderImageBubble(output, imgMsg);
 
-      addMessage({
-        role: "user",
-        type: "text",
-        text: `🎨 ${prompt} (${aspectRatio})`
+    conversation.messages.push(imgMsg);
+    save();
+    statusEl.textContent = "Lista para conversar";
+  } catch (error) {
+    const msg = error.name === "AbortError"
+      ? "Generación detenida por el usuario."
+      : "No pude generar la imagen: " + error.message;
+
+    output.dataset.raw = msg;
+    renderRichText(output, msg);
+    statusEl.textContent = error.name === "AbortError" ? "Detenida" : "Error en imagen";
+  } finally {
+    controller = null;
+    setBusyState(false);
+    input.focus();
+  }
+}
+
+async function sendMessage() {
+  if (busy && controller) {
+    controller.abort();
+    return;
+  }
+
+  const text = input.value.trim();
+  if (!text) return;
+
+  const conversation = ensureConversationForPrompt(text);
+  conversation.messages.push({ role: "user", type: "text", content: text });
+  input.value = "";
+  input.style.height = "auto";
+
+  renderChat();
+  save();
+
+  setBusyState(true);
+  statusEl.textContent = "Aurora está pensando...";
+  controller = new AbortController();
+
+  const output = bubble("assistant", "Aurora está escribiendo...");
+
+  try {
+    const historyForApi = conversation.messages
+      .filter(m => m.type !== "image")
+      .slice(-20);
+
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        mode: modeSelect.value,
+        messages: historyForApi
+      })
+    });
+
+    const rawBody = await response.text();
+    let data = {};
+    try {
+      data = rawBody ? JSON.parse(rawBody) : {};
+    } catch {
+      throw new Error(rawBody || `Error HTTP ${response.status}`);
+    }
+
+    if (!response.ok) {
+      throw new Error(data.error || `Error al conectar (${response.status}).`);
+    }
+
+    const reply = data.reply || "No recibí texto en la respuesta.";
+    output.dataset.raw = reply;
+    renderRichText(output, reply);
+
+    conversation.messages.push({ role: "assistant", type: "text", content: reply });
+    save();
+    statusEl.textContent = "Lista para conversar";
+  } catch (error) {
+    const msg = error.name === "AbortError"
+      ? "Respuesta detenida por el usuario."
+      : "No pude responder: " + error.message;
+
+    output.dataset.raw = msg;
+    renderRichText(output, msg);
+    statusEl.textContent = error.name === "AbortError" ? "Detenida" : "Error de conexión";
+  } finally {
+    controller = null;
+    setBusyState(false);
+    input.focus();
+  }
+}
+
+artBtn.addEventListener("click", () => {
+  generateImage();
+});
+
+document.getElementById("form").addEventListener("submit", e => {
+  e.preventDefault();
+  sendMessage();
+});
+
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+input.addEventListener("input", () => {
+  input.style.height = "auto";
+  input.style.height = input.scrollHeight + "px";
+});
+
+document.getElementById("newChat").onclick = () => {
+  if (busy) return;
+  current = null;
+  save();
+  renderChat();
+  toggleSidebar(false);
+};
+
+function toggleTheme() {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  localStorage.setItem(storageKey("theme"), dark ? "dark" : "light");
+}
+
+document.getElementById("theme").onclick = toggleTheme;
+document.getElementById("themeTop").onclick = toggleTheme;
+document.getElementById("menuBtn").onclick = () => toggleSidebar(true);
+backdrop.onclick = () => toggleSidebar(false);
+
+document.getElementById("clear").onclick = () => {
+  if (busy) return;
+  if (confirm("¿Borrar todo el historial de Aurora?")) {
+    conversations = [];
+    current = null;
+    save();
+    renderChat();
+    toggleSidebar(false);
+  }
+};
+
+document.documentElement.dataset.theme = "light";
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const registering = mode === "register";
+  document.getElementById("loginTab").classList.toggle("active", !registering);
+  document.getElementById("registerTab").classList.toggle("active", registering);
+  document.getElementById("authTitle").textContent = registering ? "Crea tu cuenta" : "Bienvenido a Aurora";
+  document.getElementById("authCopy").textContent = registering ? "Regístrate con tu correo y crea una contraseña de al menos 8 caracteres." : "Inicia sesión con tu correo y contraseña para continuar.";
+  document.getElementById("authSubmit").textContent = registering ? "Crear cuenta" : "Entrar a Aurora";
+  document.getElementById("authPassword").autocomplete = registering ? "new-password" : "current-password";
+  document.getElementById("authError").textContent = "";
+}
+document.getElementById("loginTab").onclick = () => setAuthMode("login");
+document.getElementById("registerTab").onclick = () => setAuthMode("register");
+
+async function enterApp(user) {
+  activeUser = user;
+  document.getElementById("authScreen").hidden = true;
+  document.getElementById("appShell").hidden = false;
+  document.getElementById("accountEmail").textContent = user.email + (user.role === "creator" ? " · Creador" : "");
+  document.getElementById("accountEmail").classList.toggle("creator-tag", user.role === "creator");
+  loadUserData();
+  document.documentElement.dataset.theme = localStorage.getItem(storageKey("theme")) || "light";
+  renderHistory();
+  renderChat();
+}
+
+async function checkSession() {
+  try {
+    const response = await fetch("/api/auth/me");
+    const data = await response.json();
+    if (data.authenticated && data.user) await enterApp(data.user);
+  } catch { /* El formulario seguirá disponible para reintentar. */ }
+}
+
+document.getElementById("authForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const errorBox = document.getElementById("authError");
+  const submit = document.getElementById("authSubmit");
+  errorBox.textContent = "";
+  submit.disabled = true;
+  submit.textContent = "Un momento...";
+  try {
+    const response = await fetch(`/api/auth/${authMode === "register" ? "register" : "login"}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: document.getElementById("authEmail").value, password: document.getElementById("authPassword").value })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "No se pudo completar la operación.");
+    await enterApp(data.user);
+  } catch (error) { errorBox.textContent = error.message; }
+  finally { submit.disabled = false; submit.textContent = authMode === "register" ? "Crear cuenta" : "Entrar a Aurora"; }
+});
+
+document.getElementById("logoutBtn").onclick = async () => {
+  if (busy) { alert("Espera a que Aurora termine de responder."); return; }
+  await fetch("/api/auth/logout", { method: "POST" });
+  activeUser = null;
+  conversations = [];
+  current = null;
+  document.getElementById("appShell").hidden = true;
+  document.getElementById("authScreen").hidden = false;
+  document.getElementById("authPassword").value = "";
+  setAuthMode("login");
+};
+
+async function initializeSocialLogin() {
+  const errorBox = document.getElementById('authError');
+  try {
+    const config = await fetch('/api/auth/providers').then(r => r.json());
+    if (config.googleClientId) {
+      const waitForGoogle = () => new Promise(resolve => {
+        const started = Date.now();
+        const timer = setInterval(() => {
+          if (window.google?.accounts?.id) { clearInterval(timer); resolve(true); }
+          else if (Date.now() - started > 10000) { clearInterval(timer); resolve(false); }
+        }, 100);
       });
-
-      setControlsDisabled(true);
-
-      const { wrapper: tempWrapper, bubble: tempBubble } = addMessage(
-        { role: "assistant", type: "text", text: "Generando imagen con Aurora..." },
-        { persist: false }
-      );
-
-      try {
-        const response = await fetch("/api/images/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt, aspectRatio })
-        });
-
-        const { raw, data } = await parseJsonSafe(response);
-
-        if (!response.ok || !data || data.ok === false || !data.imageDataUrl) {
-          const errMsg =
-            (data && data.error) ||
-            raw ||
-            `Error HTTP ${response.status} al generar la imagen.`;
-          throw new Error(errMsg);
-        }
-
-        const imageMsg = {
-          role: "assistant",
-          type: "image",
-          caption: data.caption || prompt,
-          text: data.caption || prompt,
-          imageDataUrl: data.imageDataUrl,
-          mimeType: data.mimeType || "image/png",
-          model: data.model || ""
-        };
-
-        const { wrapper: finalWrapper } = createMessageElement(imageMsg);
-        tempWrapper.replaceWith(finalWrapper);
-        chatContainer.scrollTop = chatContainer.scrollHeight;
-
-        messages.push(imageMsg);
-        saveHistory();
-      } catch (err) {
-        tempBubble.classList.add("error");
-        const errText = `No se pudo generar la imagen: ${err.message}`;
-        tempBubble.textContent = errText;
-        messages.push({ role: "assistant", type: "text", text: errText, isError: true });
-        saveHistory();
-      } finally {
-        setControlsDisabled(false);
-        promptInput.focus();
+      if (await waitForGoogle()) {
+        google.accounts.id.initialize({ client_id: config.googleClientId, callback: async response => {
+          try {
+            const result = await fetch('/api/auth/google', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({credential:response.credential}) });
+            const data = await result.json();
+            if (!result.ok) throw new Error(data.error || 'No se pudo iniciar sesión con Google.');
+            await enterApp(data.user);
+          } catch (error) { errorBox.textContent = error.message; }
+        }});
+        google.accounts.id.renderButton(document.getElementById('googleButton'), { theme:'outline', size:'large', shape:'rectangular', text:'continue_with', width:320, logo_alignment:'left' });
       }
+    } else {
+      document.getElementById('googleButton').innerHTML = '<button class="oauth-btn" type="button" disabled>Google · falta configurar</button>';
     }
+    if (!config.appleClientId || !config.appleRedirectURI) { document.getElementById('appleSignIn').disabled = true; document.getElementById('appleSignIn').title = 'Apple requiere un dominio HTTPS público y una URL de retorno registrada.'; }
+  } catch (error) { errorBox.textContent = 'No se pudieron cargar los accesos sociales.'; }
+}
 
-    loginForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = loginNameInput.value.trim();
-      const email = loginEmailInput.value.trim();
-      const password = loginPasswordInput.value;
+document.getElementById('appleSignIn').addEventListener('click', async () => {
+  const errorBox = document.getElementById('authError');
+  const button = document.getElementById('appleSignIn');
+  errorBox.textContent = '';
+  button.disabled = true;
+  try {
+    const configResponse = await fetch('/api/auth/apple/nonce');
+    const config = await configResponse.json();
+    if (!configResponse.ok) throw new Error(config.error || 'Apple no está configurado.');
+    if (!window.AppleID?.auth) throw new Error('No se pudo cargar el servicio de Apple.');
+    AppleID.auth.init({ clientId:config.clientId, scope:'name email', redirectURI:config.redirectURI, state:crypto.randomUUID(), nonce:config.nonce, usePopup:true });
+    const result = await AppleID.auth.signIn();
+    const response = await fetch('/api/auth/apple', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({identityToken:result.authorization.id_token}) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'No se pudo iniciar sesión con Apple.');
+    await enterApp(data.user);
+  } catch (error) { errorBox.textContent = error.message || 'No se pudo completar el acceso con Apple.'; }
+  finally { button.disabled = false; }
+});
 
-      if (!name) {
-        loginStatus.className = "modal-status error";
-        loginStatus.textContent = "Escribe tu nombre o usuario para iniciar sesión.";
-        return;
-      }
-
-      const payloadUser = { name, email };
-
-      // Si el backend tiene /api/auth/login, intenta autenticar; si no existe (404), guarda la sesión local
-      try {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email, password })
-        });
-
-        if (res.status !== 404) {
-          const { raw, data } = await parseJsonSafe(res);
-          if (!res.ok || (data && data.ok === false)) {
-            throw new Error((data && (data.error || data.message)) || raw || `Error HTTP ${res.status}`);
-          }
-          const serverUser = (data && data.user) || payloadUser;
-          saveSession({
-            name: serverUser.name || name,
-            email: serverUser.email || email,
-            token: data?.token || ""
-          });
-        } else {
-          saveSession(payloadUser);
-        }
-
-        loginStatus.className = "modal-status ok";
-        loginStatus.textContent = `Sesión iniciada como ${name}.`;
-        setTimeout(closeLoginModal, 450);
-      } catch (err) {
-        loginStatus.className = "modal-status error";
-        loginStatus.textContent = `No se pudo iniciar sesión: ${err.message}`;
-      }
-    });
-
-    logoutBtn.addEventListener("click", () => {
-      saveSession(null);
-      loginStatus.className = "modal-status ok";
-      loginStatus.textContent = "Sesión cerrada.";
-      setTimeout(closeLoginModal, 400);
-    });
-
-    loginOpenBtn.addEventListener("click", openLoginModal);
-    loginCloseBtn.addEventListener("click", closeLoginModal);
-    loginCancelBtn.addEventListener("click", closeLoginModal);
-    loginModal.addEventListener("click", (e) => {
-      if (e.target === loginModal) closeLoginModal();
-    });
-
-    function restoreHistory() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        if (Array.isArray(saved) && saved.length > 0) {
-          saved.forEach((m) => addMessage(m, { persist: false, speak: false }));
-          messages = saved;
-        }
-      } catch {
-        messages = [];
-      }
-    }
-
-    sendBtn.addEventListener("click", handleSendText);
-    imageBtn.addEventListener("click", handleGenerateImage);
-
-    promptInput.addEventListener("input", autoResizeTextarea);
-    promptInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        handleSendText();
-      }
-    });
-
-    voiceToggleBtn.addEventListener("click", () => {
-      voiceEnabled = !voiceEnabled;
-      voiceToggleBtn.textContent = voiceEnabled ? "Voz: ON" : "Voz: OFF";
-      voiceToggleBtn.classList.toggle("active", voiceEnabled);
-      if (!voiceEnabled && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    });
-
-    clearChatBtn.addEventListener("click", () => {
-      messages = [];
-      localStorage.removeItem(STORAGE_KEY);
-      chatContainer.innerHTML = "";
-      if (welcomeCard) {
-        chatContainer.appendChild(welcomeCard);
-      }
-    });
-
-    loadSession();
-    restoreHistory();
-  </script>
+initializeSocialLogin();
+checkSession();
+</script>
 </body>
 </html>
