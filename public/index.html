@@ -878,11 +878,27 @@ function loadVoices() {
   if (!('speechSynthesis' in window)) return;
   const voices = window.speechSynthesis.getVoices();
   const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
-  const femaleHints = ['paulina', 'monica', 'mónica', 'elena', 'lucia', 'lucía', 'laura', 'sofia', 'sofía', 'helena', 'sabina', 'google español', 'female', 'mujer'];
-  state.spanishVoice =
-    esVoices.find(v => femaleHints.some(h => v.name.toLowerCase().includes(h))) ||
-    esVoices[0] ||
-    null;
+  if (!esVoices.length) {
+    state.spanishVoice = null;
+    return;
+  }
+
+  const femaleHints = ['paulina', 'monica', 'mónica', 'elena', 'lucia', 'lucía', 'laura', 'sofia', 'sofía', 'helena', 'sabina', 'female', 'mujer'];
+  const naturalHints = ['natural', 'neural', 'premium', 'enhanced', 'online', 'google español'];
+
+  const scoreVoice = (v) => {
+    const name = (v.name || '').toLowerCase();
+    let score = 0;
+    if (name.includes('es-us') || name.includes('es-mx') || name.includes('es-419') || (v.lang || '').toLowerCase().includes('mx') || (v.lang || '').toLowerCase().includes('us') || (v.lang || '').toLowerCase().includes('ec')) {
+      score += 3;
+    }
+    if (femaleHints.some(h => name.includes(h))) score += 5;
+    if (naturalHints.some(h => name.includes(h))) score += 4;
+    if (v.localService) score += 1;
+    return score;
+  };
+
+  state.spanishVoice = [...esVoices].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0] || esVoices[0];
 }
 
 if ('speechSynthesis' in window) {
@@ -900,36 +916,82 @@ function stopSpeaking() {
   }
 }
 
+function prepareSpeechChunks(text) {
+  const cleaned = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' Te dejé el código en pantalla. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/^\s*[-*•]+\s+/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '')
+    .replace(/[*#_~]/g, '')
+    .replace(/\s*\n+\s*/g, '. ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!cleaned) return [];
+
+  const rawSentences = cleaned.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) || [cleaned];
+  const chunks = [];
+
+  for (const sentence of rawSentences) {
+    const s = sentence.trim();
+    if (!s) continue;
+    if (s.length <= 180) {
+      chunks.push(s);
+    } else {
+      const parts = s.split(/,\s+/);
+      let buf = '';
+      for (const part of parts) {
+        if ((buf + ', ' + part).trim().length <= 180) {
+          buf = buf ? `${buf}, ${part}` : part;
+        } else {
+          if (buf) chunks.push(buf);
+          buf = part;
+        }
+      }
+      if (buf) chunks.push(buf);
+    }
+  }
+  return chunks;
+}
+
 function speakText(text) {
   if (!state.voiceEnabled || !('speechSynthesis' in window) || !text) return;
   stopSpeaking();
-  const clean = text
-    .replace(/```[\s\S]*?```/g, ' bloque de código ')
-    .replace(/[*#_`~>-]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!clean) return;
+  if (!state.spanishVoice) loadVoices();
 
-  const utter = new SpeechSynthesisUtterance(clean);
-  utter.lang = 'es-ES';
-  if (state.spanishVoice) utter.voice = state.spanishVoice;
-  utter.rate = 1.03;
-  utter.pitch = 1.08;
+  const chunks = prepareSpeechChunks(text);
+  if (!chunks.length) return;
 
-  utter.onstart = () => {
-    state.speaking = true;
-    setStatus('Aurora hablando...', 'speaking');
-  };
-  utter.onend = () => {
-    state.speaking = false;
-    if (!state.listening && !state.sending) setStatus('Lista para conversar');
-  };
-  utter.onerror = () => {
-    state.speaking = false;
-    if (!state.listening && !state.sending) setStatus('Lista para conversar');
+  state.speaking = true;
+  setStatus('Aurora hablando...', 'speaking');
+
+  let index = 0;
+  const speakNext = () => {
+    if (!state.voiceEnabled || index >= chunks.length) {
+      state.speaking = false;
+      if (!state.listening && !state.sending) setStatus('Lista para conversar');
+      return;
+    }
+
+    const utter = new SpeechSynthesisUtterance(chunks[index++]);
+    utter.lang = state.spanishVoice?.lang || 'es-ES';
+    if (state.spanishVoice) utter.voice = state.spanishVoice;
+    utter.rate = 0.98;
+    utter.pitch = 1.03;
+
+    utter.onend = () => {
+      if (state.speaking) speakNext();
+    };
+    utter.onerror = () => {
+      state.speaking = false;
+      if (!state.listening && !state.sending) setStatus('Lista para conversar');
+    };
+
+    window.speechSynthesis.speak(utter);
   };
 
-  window.speechSynthesis.speak(utter);
+  speakNext();
 }
 
 function updateVoiceToggleUI() {
