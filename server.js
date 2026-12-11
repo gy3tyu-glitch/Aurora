@@ -17,8 +17,10 @@ app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3000);
 const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
 const API_KEY = process.env.GEMINI_API_KEY;
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
-const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
+const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const CF_ACCOUNT_ID = String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+const CF_API_TOKEN = String(process.env.CLOUDFLARE_API_TOKEN || '').trim();
+const CF_IMAGE_MODEL = String(process.env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-1-schnell').trim();
 const CREATOR_EMAIL = String(process.env.CREATOR_EMAIL || '').trim().toLowerCase();
 const CREATOR_PASSWORD = String(process.env.CREATOR_PASSWORD || '');
 const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '').trim();
@@ -307,8 +309,9 @@ app.get('/api/health', async (_req, res) => {
     dbConfigured: Boolean(pool),
     dbConnected: dbOk,
     configured: Boolean(API_KEY && API_KEY !== 'PEGA_AQUI_TU_CLAVE_DE_GEMINI'),
+    cloudflareConfigured: Boolean(CF_ACCOUNT_ID && CF_API_TOKEN),
     model: MODEL,
-    imageModel: IMAGE_MODEL
+    imageModel: CF_IMAGE_MODEL
   });
 });
 
@@ -569,64 +572,68 @@ const AURORA_ORIGIN_RULE = 'ORIGEN Y CAPACIDADES DE AURORA: Fuiste creada por Ji
 
 app.post('/api/images/generate', async (req, res) => {
   try {
-    if (!API_KEY || API_KEY === 'PEGA_AQUI_TU_CLAVE_DE_GEMINI') {
-      return res.status(503).json({ error: 'Falta configurar GEMINI_API_KEY.' });
+    if (!CF_ACCOUNT_ID || !CF_API_TOKEN) {
+      return res.status(503).json({
+        error: 'Falta configurar CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_API_TOKEN en Render.'
+      });
     }
 
-    const prompt = String(req.body?.prompt || '').trim().slice(0, 4000);
+    const prompt = String(req.body?.prompt || '').trim().slice(0, 2000);
     const aspectRatio = String(req.body?.aspectRatio || '1:1').trim();
     if (!prompt) {
       return res.status(400).json({ error: 'Escribe una descripción de la imagen que quieres crear.' });
     }
 
-    const allowedRatios = new Set(['1:1', '3:4', '4:3', '9:16', '16:9']);
-    const safeRatio = allowedRatios.has(aspectRatio) ? aspectRatio : '1:1';
+    const sizeByRatio = {
+      '1:1': { width: 1024, height: 1024 },
+      '16:9': { width: 1024, height: 576 },
+      '9:16': { width: 576, height: 1024 }
+    };
+    const { width, height } = sizeByRatio[aspectRatio] || sizeByRatio['1:1'];
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(IMAGE_MODEL)}:generateContent`;
-    const geminiRes = await fetch(endpoint, {
+    const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(CF_ACCOUNT_ID)}/ai/run/${CF_IMAGE_MODEL}`;
+    const cfRes = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': API_KEY
+        'Authorization': `Bearer ${CF_API_TOKEN}`,
+        'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{
-            text: `Eres Aurora, creada por Jimmy Gaona junto con Gemini, ChatGPT y Claude el 10 de diciembre de 2026. Genera la imagen solicitada con fidelidad y, si añades un comentario breve, responde en español.`
-          }]
-        },
-        contents: [{
-          role: 'user',
-          parts: [{ text: prompt }]
-        }],
-        generationConfig: {
-          responseModalities: ['TEXT', 'IMAGE'],
-          imageConfig: { aspectRatio: safeRatio }
-        }
-      })
+      body: JSON.stringify({ prompt, width, height })
     });
 
-    const payload = await geminiRes.json().catch(() => ({}));
-    if (!geminiRes.ok) {
-      return res.status(geminiRes.status === 429 ? 429 : 502).json({
-        error: payload?.error?.message || `Error del modelo de imagen (HTTP ${geminiRes.status}).`
-      });
+    const contentType = String(cfRes.headers.get('content-type') || '').toLowerCase();
+
+    if (!cfRes.ok) {
+      const errPayload = await cfRes.json().catch(() => ({}));
+      const msg = errPayload?.errors?.[0]?.message || `Cloudflare respondió HTTP ${cfRes.status}.`;
+      return res.status(cfRes.status === 429 ? 429 : 502).json({ error: msg });
     }
 
-    const parts = payload.candidates?.[0]?.content?.parts || [];
-    const imagePart = parts.find(p => p.inlineData && String(p.inlineData.mimeType || '').startsWith('image/'));
-    const caption = parts.map(p => p.text || '').join('\n').trim() || `Aquí tienes tu imagen: "${prompt}"`;
+    let base64Image = '';
+    let mimeType = 'image/png';
 
-    if (!imagePart?.inlineData?.data) {
-      return res.status(502).json({
-        error: 'El modelo no devolvió una imagen. Revisa que tu clave tenga acceso a un modelo de generación de imágenes en GEMINI_IMAGE_MODEL.'
-      });
+    if (contentType.includes('application/json')) {
+      const payload = await cfRes.json();
+      base64Image = payload?.result?.image || '';
+    } else {
+      const arrayBuf = await cfRes.arrayBuffer();
+      base64Image = Buffer.from(arrayBuf).toString('base64');
+      if (contentType.startsWith('image/')) {
+        mimeType = contentType.split(';')[0].trim();
+      }
     }
 
-    const mimeType = imagePart.inlineData.mimeType || 'image/png';
-    const imageDataUrl = `data:${mimeType};base64,${imagePart.inlineData.data}`;
+    if (!base64Image) {
+      return res.status(502).json({ error: 'Cloudflare no devolvió datos de imagen.' });
+    }
 
-    res.json({ ok: true, imageDataUrl, mimeType, caption });
+    res.json({
+      ok: true,
+      imageDataUrl: `data:${mimeType};base64,${base64Image}`,
+      mimeType,
+      caption: `Aquí tienes tu imagen: "${prompt}"`,
+      model: CF_IMAGE_MODEL
+    });
   } catch (err) {
     console.error('Error en /api/images/generate:', err);
     res.status(500).json({ error: 'No se pudo generar la imagen en el servidor.' });
@@ -961,11 +968,12 @@ app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.h
 
 ensureCreatorAccount()
   .then(() => {
-    app.listen(PORT, () => {
-      console.log(`\nAurora está funcionando en http://localhost:${PORT}`);
-      console.log(`Modelo Gemini: ${MODEL} | Imagen: ${IMAGE_MODEL}`);
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`\nAurora está funcionando en http://0.0.0.0:${PORT}`);
+      console.log(`Modelo Gemini: ${MODEL} | Imagen Cloudflare: ${CF_IMAGE_MODEL}`);
       if (!pool) console.log('Configura DATABASE_URL para conectar con PostgreSQL en Supabase.');
       if (!API_KEY || API_KEY === 'PEGA_AQUI_TU_CLAVE_DE_GEMINI') console.log('Configura GEMINI_API_KEY.');
+      if (!CF_ACCOUNT_ID || !CF_API_TOKEN) console.log('Configura CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_API_TOKEN.');
     });
   })
   .catch(error => {
