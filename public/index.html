@@ -145,6 +145,19 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
 .side-bottom{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:flex;flex-direction:column;gap:2px}
 .side-bottom button{border:0;background:none;text-align:left;color:var(--muted);padding:9px 10px;border-radius:10px;font-size:14px}
 .side-bottom button:hover{background:var(--bg);color:var(--ink)}
+/* Panel de voz */
+.modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgba(5,9,12,.5)}
+.modal-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px;max-height:100%;overflow-y:auto}
+.modal-card h2{font:800 24px "Bricolage Grotesque",sans-serif;letter-spacing:-.02em;margin:0 0 4px}
+.modal-card .auth-copy{margin-bottom:6px}
+.modal-card label{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin:16px 0 6px}
+.modal-card label span{color:var(--muted);font-weight:500}
+.modal-card input[type=range]{width:100%;accent-color:var(--accent)}
+.presets{display:flex;gap:8px;margin-top:16px}
+.presets button{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px;font-size:13px;font-weight:600}
+.presets button:hover{border-color:var(--accent);color:var(--accent)}
+.modal-actions{display:flex;gap:10px;margin-top:22px}
+.modal-actions .call-btn{flex:1;padding:12px}
 /* Llamada de voz */
 .call{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(28px + env(safe-area-inset-top,0px)) 24px calc(32px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 50% 35%,var(--accent-soft),transparent 60%),var(--bg)}
 .call-top{text-align:center}
@@ -208,6 +221,7 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
     <div class="history-title">Conversaciones</div>
     <div class="history" id="history"></div>
     <div class="side-bottom">
+      <button id="voiceBtn" type="button">Voz de Aurora</button>
       <button id="theme" type="button">Cambiar apariencia</button>
       <button id="clear" type="button">Borrar todo el historial</button>
     </div>
@@ -244,6 +258,28 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
       </div>
     </form>
     <div class="note">Aurora utiliza inteligencia artificial. Verifica datos importantes. · Creado por Jimmy Gaona, Claude, ChatGPT y Gemini</div>
+  </div>
+</div>
+
+<div class="modal" id="voicePanel" hidden>
+  <div class="modal-card" role="dialog" aria-label="Voz de Aurora">
+    <h2>Voz de Aurora</h2>
+    <p class="auth-copy">Elige cómo suena Aurora en las llamadas. Se guarda en este navegador.</p>
+    <label for="voiceSel">Voz</label>
+    <select class="auth-input" id="voiceSel"></select>
+    <label for="voiceRate">Velocidad <span id="rateVal"></span></label>
+    <input type="range" id="voiceRate" min="0.7" max="1.4" step="0.05">
+    <label for="voicePitch">Tono <span id="pitchVal"></span></label>
+    <input type="range" id="voicePitch" min="0.6" max="1.6" step="0.05">
+    <div class="presets">
+      <button type="button" data-rate="1" data-pitch="1">Natural</button>
+      <button type="button" data-rate="0.92" data-pitch="1.12">Suave</button>
+      <button type="button" data-rate="1.12" data-pitch="1.05">Enérgica</button>
+    </div>
+    <div class="modal-actions">
+      <button class="call-btn" id="voiceTest" type="button">Probar</button>
+      <button class="call-btn on" id="voiceSave" type="button">Guardar</button>
+    </div>
   </div>
 </div>
 
@@ -709,6 +745,73 @@ $("appleSignIn").addEventListener("click", async () => {
   finally { button.disabled = false; }
 });
 
+/* ---------- Voz de Aurora ---------- */
+function getVoiceSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(storageKey("voice")) || "{}"); } catch {}
+  return { name: s.name || "", rate: Number(s.rate) || 1, pitch: Number(s.pitch) || 1 };
+}
+function pickVoice(name) {
+  const voices = speechSynthesis.getVoices();
+  const lang = navigator.language && navigator.language.startsWith("es") ? navigator.language : "es-ES";
+  return voices.find(v => v.name === name) || voices.find(v => v.lang === lang) || voices.find(v => v.lang.startsWith("es"));
+}
+function makeUtterance(text, vs = getVoiceSettings()) {
+  const u = new SpeechSynthesisUtterance(text);
+  const voice = pickVoice(vs.name);
+  u.lang = voice ? voice.lang : "es-ES";
+  if (voice) u.voice = voice;
+  u.rate = vs.rate; u.pitch = vs.pitch;
+  return u;
+}
+function readVoicePanel() {
+  return { name: $("voiceSel").value, rate: Number($("voiceRate").value), pitch: Number($("voicePitch").value) };
+}
+function showVoiceValues() {
+  $("rateVal").textContent = Number($("voiceRate").value).toFixed(2) + "x";
+  $("pitchVal").textContent = Number($("voicePitch").value).toFixed(2);
+}
+function fillVoiceList(selected) {
+  const sel = $("voiceSel");
+  const list = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith("es"));
+  sel.replaceChildren();
+  const auto = document.createElement("option");
+  auto.value = ""; auto.textContent = "Automática";
+  sel.appendChild(auto);
+  list.forEach(v => {
+    const o = document.createElement("option");
+    o.value = v.name; o.textContent = `${v.name} (${v.lang})`;
+    sel.appendChild(o);
+  });
+  sel.value = list.some(v => v.name === selected) ? selected : "";
+}
+function openVoicePanel() {
+  const s = getVoiceSettings();
+  fillVoiceList(s.name);
+  $("voiceRate").value = s.rate; $("voicePitch").value = s.pitch;
+  showVoiceValues();
+  toggleSidebar(false);
+  $("voicePanel").hidden = false;
+}
+function closeVoicePanel() { $("voicePanel").hidden = true; speechSynthesis.cancel(); }
+
+$("voiceBtn").onclick = openVoicePanel;
+$("voiceRate").oninput = $("voicePitch").oninput = showVoiceValues;
+speechSynthesis.addEventListener("voiceschanged", () => { if (!$("voicePanel").hidden) fillVoiceList($("voiceSel").value); });
+document.querySelectorAll(".presets button").forEach(b => b.onclick = () => {
+  $("voiceRate").value = b.dataset.rate; $("voicePitch").value = b.dataset.pitch; showVoiceValues();
+});
+$("voiceTest").onclick = () => {
+  speechSynthesis.cancel();
+  speechSynthesis.speak(makeUtterance("Hola, soy Aurora. ¿Qué te parece mi nueva voz?", readVoicePanel()));
+};
+$("voiceSave").onclick = () => {
+  localStorage.setItem(storageKey("voice"), JSON.stringify(readVoicePanel()));
+  closeVoicePanel();
+};
+$("voicePanel").addEventListener("click", e => { if (e.target === $("voicePanel")) closeVoicePanel(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("voicePanel").hidden) closeVoicePanel(); });
+
 /* ---------- Llamada de voz (reconocimiento y síntesis del navegador) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const call = { on: false, muted: false, state: "idle", rec: null, ctl: null, speakId: 0 };
@@ -798,17 +901,12 @@ function callSpeak(text) {
   callStopRec();
   const id = ++call.speakId;
   const chunks = speechChunks(text);
-  const voices = speechSynthesis.getVoices();
-  const lang = navigator.language && navigator.language.startsWith("es") ? navigator.language : "es-ES";
-  const voice = voices.find(v => v.lang === lang) || voices.find(v => v.lang.startsWith("es"));
   setCall("speaking", "Aurora está hablando... toca el círculo para interrumpir", text);
   const next = () => {
     if (id !== call.speakId || !call.on) return;
     const part = chunks.shift();
     if (!part) { callListen(); return; }
-    const u = new SpeechSynthesisUtterance(part);
-    u.lang = voice ? voice.lang : lang;
-    if (voice) u.voice = voice;
+    const u = makeUtterance(part);
     u.onend = next;
     u.onerror = next;
     speechSynthesis.speak(u);
