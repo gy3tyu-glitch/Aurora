@@ -515,6 +515,8 @@ function ensureConversationForPrompt(titleText) {
   return c;
 }
 
+const chatUrl = () => (activeUser && activeUser.isGuest ? "/api/guest/chat" : "/api/chat");
+
 async function readJson(response) {
   const raw = await response.text();
   try { return raw ? JSON.parse(raw) : {}; } catch { throw new Error(raw || `Error HTTP ${response.status}`); }
@@ -577,12 +579,14 @@ async function sendMessage() {
 
   try {
     const historyForApi = conversation.messages.filter(m => m.type !== "image").slice(-20);
-    const response = await fetch("/api/chat", {
+    const response = await fetch(chatUrl(), {
       method: "POST", headers: { "Content-Type": "application/json" },
-      signal: controller.signal, body: JSON.stringify({ mode: modeSelect.value, messages: historyForApi })
+      signal: controller.signal,
+      body: JSON.stringify({ mode: modeSelect.value, conversationId: conversation.serverId || null, messages: historyForApi })
     });
     const data = await readJson(response);
     if (!response.ok) throw new Error(data.error || `Error al conectar (${response.status}).`);
+    if (data.conversationId) conversation.serverId = data.conversationId;
     const reply = data.reply || "No recibí texto en la respuesta.";
     output.dataset.raw = reply;
     renderRichText(output, reply);
@@ -815,7 +819,6 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("voiceP
 /* ---------- Llamada de voz (reconocimiento y síntesis del navegador) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const call = { on: false, muted: false, state: "idle", rec: null, ctl: null, speakId: 0 };
-const VOICE_HINT = "\n\n(Estamos en una llamada de voz: responde breve, natural y sin listas ni formato.)";
 
 function setCall(state, label, text) {
   call.state = state;
@@ -862,25 +865,61 @@ async function callHandle(text) {
   conversation.messages.push({ role: "user", type: "text", content: text });
   save();
   setCall("thinking", "Pensando...", text);
-  call.ctl = new AbortController();
+  const ctl = new AbortController();
+  call.ctl = ctl;
   try {
-    const hist = conversation.messages.filter(m => m.type !== "image").slice(-20).map(m => ({ ...m }));
-    hist[hist.length - 1].content += VOICE_HINT;
-    const response = await fetch("/api/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: call.ctl.signal,
-      body: JSON.stringify({ mode: modeSelect.value, voice: true, messages: hist })
+    const hist = conversation.messages.filter(m => m.type !== "image").slice(-8)
+      .map(m => ({ role: m.role, type: m.type, content: m.content }));
+    const response = await fetch(chatUrl(), {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
+      body: JSON.stringify({ mode: modeSelect.value, voice: true, stream: true, conversationId: conversation.serverId || null, messages: hist })
     });
-    const data = await readJson(response);
-    if (!response.ok) throw new Error(data.error || `Error al conectar (${response.status}).`);
-    const reply = data.reply || "No recibí texto en la respuesta.";
-    conversation.messages.push({ role: "assistant", type: "text", content: reply });
+    if (!response.ok) {
+      const data = await readJson(response);
+      throw new Error(data.error || `Error al conectar (${response.status}).`);
+    }
+    // Aurora empieza a hablar en cuanto llega la primera frase, sin esperar la respuesta completa.
+    const reader = response.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", full = "", pending = "", started = false;
+    const flush = () => {
+      const re = /[.!?…]+["')\]]*\s|\n/g;
+      let last = 0, m;
+      while ((m = re.exec(pending))) last = re.lastIndex;
+      if (last > 0) { spPush(pending.slice(0, last)); pending = pending.slice(last); }
+    };
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const evt = buf.slice(0, i).trim();
+        buf = buf.slice(i + 2);
+        if (!evt.startsWith("data:")) continue;
+        let j;
+        try { j = JSON.parse(evt.slice(5)); } catch { continue; }
+        if (j.error) throw new Error(j.error);
+        if (j.conversationId) conversation.serverId = j.conversationId;
+        if (j.t) {
+          if (!started) { started = true; spStart(); }
+          full += j.t; pending += j.t;
+          $("callText").textContent = full;
+          flush();
+        }
+      }
+    }
+    if (ctl.signal.aborted || !call.on) return;
+    if (!started) throw new Error("No recibí texto en la respuesta.");
+    if (pending.trim()) spPush(pending);
+    spFinish();
+    conversation.messages.push({ role: "assistant", type: "text", content: full.trim() });
     save();
-    if (call.on) callSpeak(reply);
   } catch (error) {
     if (error.name === "AbortError" || !call.on) return;
     setCall("listening", "Error de conexión", error.message);
     setTimeout(callListen, 1800);
-  } finally { call.ctl = null; }
+  } finally { if (call.ctl === ctl) call.ctl = null; }
 }
 
 function speechChunks(raw) {
@@ -897,22 +936,32 @@ function speechChunks(raw) {
   return chunks;
 }
 
-function callSpeak(text) {
+const sp = { queue: [], speaking: false, done: false };
+function spStart() {
   callStopRec();
-  const id = ++call.speakId;
-  const chunks = speechChunks(text);
-  setCall("speaking", "Aurora está hablando... toca el círculo para interrumpir", text);
-  const next = () => {
-    if (id !== call.speakId || !call.on) return;
-    const part = chunks.shift();
-    if (!part) { callListen(); return; }
-    const u = makeUtterance(part);
-    u.onend = next;
-    u.onerror = next;
-    speechSynthesis.speak(u);
-  };
+  ++call.speakId;
+  sp.queue = []; sp.speaking = false; sp.done = false;
   speechSynthesis.cancel();
-  next();
+  setCall("speaking", "Aurora está hablando... toca el círculo para interrumpir");
+}
+function spPush(text) { sp.queue.push(...speechChunks(text)); spNext(); }
+function spFinish() { sp.done = true; spNext(); }
+function spNext() {
+  if (sp.speaking || !call.on) return;
+  const part = sp.queue.shift();
+  if (!part) { if (sp.done) callListen(); return; }
+  sp.speaking = true;
+  const id = call.speakId;
+  const u = makeUtterance(part);
+  const fin = () => { if (id !== call.speakId) return; sp.speaking = false; spNext(); };
+  u.onend = fin; u.onerror = fin;
+  speechSynthesis.speak(u);
+}
+function callSpeak(text) {
+  spStart();
+  $("callText").textContent = text;
+  spPush(text);
+  spFinish();
 }
 
 function startCall() {
@@ -940,7 +989,7 @@ function endCall() {
 $("callBtn").onclick = startCall;
 $("callHang").onclick = endCall;
 $("callOrb").onclick = () => {
-  if (call.state === "speaking") { call.speakId++; speechSynthesis.cancel(); callListen(); }
+  if (call.state === "speaking") { call.speakId++; sp.queue = []; sp.speaking = false; if (call.ctl) call.ctl.abort(); speechSynthesis.cancel(); callListen(); }
 };
 $("callMute").onclick = () => {
   call.muted = !call.muted;
