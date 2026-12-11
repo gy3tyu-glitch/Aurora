@@ -1,14 +1,28 @@
 {
   "name": "aurora-app",
-  "version": "1.0.0",
-  "description": "Aurora: aplicación de escritorio",
+  "version": "1.1.0",
+  "description": "Aurora: asistente IA web y de escritorio",
   "main": "main.js",
   "author": "Jimmy Gaona",
   "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
-    "start": "electron .",
+    "start": "node server.js",
+    "desktop": "electron .",
     "build:mac": "electron-builder --mac",
     "build:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "google-auth-library": "^9.15.1",
+    "jose": "^5.9.6",
+    "jszip": "^3.10.1",
+    "mammoth": "^1.8.0",
+    "node-xlsx": "^0.24.0",
+    "pg": "^8.13.1"
   },
   "devDependencies": {
     "electron": "^33.2.0",
