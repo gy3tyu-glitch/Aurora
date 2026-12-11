@@ -736,7 +736,11 @@ textarea {
 .auth-field { display:block; font-size:12px; font-weight:700; margin:13px 0 6px; }
 .auth-input { width:100%; border:1px solid var(--line); border-radius:10px; padding:12px; background:var(--bg); color:var(--ink); outline:none; }
 .auth-input:focus { border-color:var(--accent); }
-.auth-submit { width:100%; border:0; border-radius:11px; padding:13px; margin-top:18px; background:var(--accent); color:white; font-weight:700; cursor:pointer; }
+.oauth-divider { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:11px; margin:16px 0 12px; }
+.oauth-divider:before,.oauth-divider:after { content:""; height:1px; background:var(--line); flex:1; }
+.google-wrap { display:flex; justify-content:center; min-height:42px; }
+.google-hint { color:var(--muted); font-size:11.5px; text-align:center; margin-top:6px; }
+.auth-submit { width:100%; border:0; border-radius:11px; padding:13px; margin-top:16px; background:var(--accent); color:white; font-weight:700; cursor:pointer; }
 .auth-error { min-height:18px; color:var(--danger); font-size:12.5px; margin-top:10px; }
 </style>
 </head>
@@ -767,6 +771,9 @@ textarea {
       <label class="auth-field" for="authPassword">Contraseña</label>
       <input class="auth-input" id="authPassword" type="password" required minlength="8" placeholder="Mínimo 8 caracteres">
       <button class="auth-submit" id="authSubmit" type="submit">Continuar</button>
+      <div class="oauth-divider">o continúa con</div>
+      <div id="googleBtnContainer" class="google-wrap"></div>
+      <div id="googleHint" class="google-hint"></div>
       <div class="auth-error" id="authError"></div>
     </form>
   </div>
@@ -1061,13 +1068,74 @@ function renderAttachmentsPreview() {
   });
 }
 
-// --- AUTENTICACIÓN (alineada con /api/auth/* de server.js) ---
+// --- AUTENTICACIÓN Y GOOGLE SIGN-IN ---
 async function parseJsonResponse(res) {
   const text = await res.text();
   try {
     return JSON.parse(text);
   } catch {
     throw new Error(`Respuesta inesperada del servidor (HTTP ${res.status}). Verifica que la carpeta del repositorio se llame "public".`);
+  }
+}
+
+function loadGoogleScript() {
+  return new Promise((resolve, reject) => {
+    if (window.google?.accounts?.id) return resolve();
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve());
+      existing.addEventListener('error', () => reject(new Error('No se pudo cargar Google Identity Services.')));
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.defer = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('No se pudo cargar Google Identity Services.'));
+    document.head.appendChild(s);
+  });
+}
+
+async function initGoogleSignIn() {
+  const hint = $('googleHint');
+  const container = $('googleBtnContainer');
+  if (!container) return;
+  try {
+    const res = await fetch('/api/auth/providers');
+    if (!res.ok) return;
+    const data = await parseJsonResponse(res);
+    if (!data.googleClientId) {
+      if (hint) hint.textContent = 'Configura GOOGLE_CLIENT_ID en Render para activar el acceso con Google.';
+      return;
+    }
+    await loadGoogleScript();
+    window.google.accounts.id.initialize({
+      client_id: data.googleClientId,
+      callback: async (response) => {
+        $('authError').textContent = '';
+        try {
+          const authRes = await fetch('/api/auth/google', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ credential: response.credential })
+          });
+          const authData = await parseJsonResponse(authRes);
+          if (!authRes.ok) throw new Error(authData.error || 'Error al entrar con Google');
+          await bootstrapApp(authData.user);
+        } catch (err) {
+          $('authError').textContent = err.message;
+        }
+      }
+    });
+    window.google.accounts.id.renderButton(container, {
+      theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'filled_black' : 'outline',
+      size: 'large',
+      width: 340,
+      text: 'continue_with'
+    });
+  } catch (err) {
+    if (hint) hint.textContent = err.message;
   }
 }
 
@@ -1437,6 +1505,7 @@ function formatMarkdown(text) {
 initTheme();
 updateVoiceToggleUI();
 setupSpeechRecognition();
+initGoogleSignIn();
 checkSession();
 </script>
 </body>
