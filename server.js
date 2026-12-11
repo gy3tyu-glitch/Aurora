@@ -7,6 +7,9 @@ const crypto = require('crypto');
 const { Pool } = require('pg');
 const { OAuth2Client } = require('google-auth-library');
 const { createRemoteJWKSet, jwtVerify } = require('jose');
+const mammoth = require('mammoth');
+const xlsx = require('node-xlsx');
+const JSZip = require('jszip');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -25,6 +28,21 @@ const SESSION_SECRET = String(
     ? crypto.createHash('sha256').update(DATABASE_URL).digest('hex')
     : crypto.randomBytes(48).toString('hex'))
 );
+
+const MAX_FILES_PER_MESSAGE = 5;
+const MAX_SINGLE_FILE_BYTES = 12 * 1024 * 1024; // 12 MB decodificados por archivo
+const MAX_EXTRACTED_CHARS = 25000;
+
+const INLINE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'application/pdf'
+]);
 
 const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
 const appleJwks = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
@@ -144,8 +162,128 @@ async function ensureCreatorAccount() {
   }
 }
 
+function decodeXmlText(xml) {
+  return String(xml || '')
+    .replace(/<a:p\b[^>]*>|<w:p\b[^>]*>/g, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n')
+    .trim();
+}
+
+async function extractTextFromPptx(buffer) {
+  const zip = await JSZip.loadAsync(buffer);
+  const slideEntries = Object.keys(zip.files)
+    .filter(name => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
+    .sort((a, b) => {
+      const numA = Number((a.match(/slide(\d+)\.xml/i) || [])[1] || 0);
+      const numB = Number((b.match(/slide(\d+)\.xml/i) || [])[1] || 0);
+      return numA - numB;
+    });
+
+  const sections = [];
+  for (let idx = 0; idx < slideEntries.length; idx++) {
+    const xml = await zip.files[slideEntries[idx]].async('string');
+    const text = decodeXmlText(xml);
+    if (text) {
+      sections.push(`--- Diapositiva ${idx + 1} ---\n${text}`);
+    }
+  }
+  return sections.join('\n\n');
+}
+
+function extractTextFromSpreadsheet(buffer) {
+  const sheets = xlsx.parse(buffer);
+  const blocks = [];
+  for (const sheet of sheets) {
+    const rowsText = (sheet.data || [])
+      .filter(row => Array.isArray(row) && row.some(cell => cell !== null && cell !== undefined && String(cell).trim() !== ''))
+      .slice(0, 300)
+      .map(row => row.map(cell => String(cell ?? '').replace(/\s+/g, ' ').trim()).join(' | '));
+    if (rowsText.length) {
+      blocks.push(`--- Hoja: ${sheet.name} ---\n${rowsText.join('\n')}`);
+    }
+  }
+  return blocks.join('\n\n');
+}
+
+async function processAttachment(file) {
+  if (!file || typeof file !== 'object') {
+    throw new Error('Archivo inválido.');
+  }
+  const name = String(file.name || 'archivo').trim().slice(0, 180);
+  const mimeType = String(file.mimeType || '').trim().toLowerCase();
+  const base64 = String(file.data || '').replace(/^data:[^;]+;base64,/, '').trim();
+  if (!base64) {
+    throw new Error(`El archivo "${name}" está vacío.`);
+  }
+
+  const buffer = Buffer.from(base64, 'base64');
+  if (!buffer.length || buffer.length > MAX_SINGLE_FILE_BYTES) {
+    throw new Error(`El archivo "${name}" supera el límite de 12 MB.`);
+  }
+
+  const ext = path.extname(name).toLowerCase();
+
+  if (INLINE_MIME_TYPES.has(mimeType)) {
+    return {
+      kind: 'inline',
+      name,
+      mimeType,
+      part: { inlineData: { mimeType, data: buffer.toString('base64') } }
+    };
+  }
+
+  let extracted = '';
+
+  if (ext === '.docx' || mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    const result = await mammoth.extractRawText({ buffer });
+    extracted = result.value || '';
+  } else if (
+    ext === '.xlsx' ||
+    ext === '.xls' ||
+    mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    mimeType === 'application/vnd.ms-excel'
+  ) {
+    extracted = extractTextFromSpreadsheet(buffer);
+  } else if (ext === '.pptx' || mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') {
+    extracted = await extractTextFromPptx(buffer);
+  } else if (
+    ext === '.txt' ||
+    ext === '.csv' ||
+    ext === '.md' ||
+    ext === '.json' ||
+    mimeType.startsWith('text/') ||
+    mimeType === 'application/csv'
+  ) {
+    extracted = buffer.toString('utf8');
+  } else {
+    throw new Error(`Formato no compatible en "${name}". Soporta imágenes, videos, PDF, TXT, CSV, DOCX, XLSX/XLS y PPTX.`);
+  }
+
+  const trimmed = extracted.trim();
+  if (!trimmed) {
+    throw new Error(`No se pudo extraer contenido legible de "${name}".`);
+  }
+
+  const clipped = trimmed.length > MAX_EXTRACTED_CHARS
+    ? `${trimmed.slice(0, MAX_EXTRACTED_CHARS)}\n\n[Contenido truncado por longitud para mantener la respuesta ágil]`
+    : trimmed;
+
+  return {
+    kind: 'text',
+    name,
+    text: `Archivo adjunto: ${name}\n${clipped}`
+  };
+}
+
 app.disable('x-powered-by');
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '25mb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -164,6 +302,7 @@ app.get('/api/health', async (_req, res) => {
   }
   res.json({
     ok: true,
+    version: '1.0.2-beta',
     dbConfigured: Boolean(pool),
     dbConnected: dbOk,
     configured: Boolean(API_KEY && API_KEY !== 'PEGA_AQUI_TU_CLAVE_DE_GEMINI'),
@@ -477,7 +616,19 @@ app.post('/api/chat', requireAuth, async (req, res) => {
       return res.status(503).json({ error: 'Falta configurar GEMINI_API_KEY.' });
     }
 
-    const { messages, mode = 'balanced', conversationId = null } = req.body || {};
+    const { messages, attachments = [], mode = 'balanced', conversationId = null } = req.body || {};
+    const rawAttachments = Array.isArray(attachments) ? attachments : [];
+    if (rawAttachments.length > MAX_FILES_PER_MESSAGE) {
+      return res.status(400).json({ error: `Puedes adjuntar hasta ${MAX_FILES_PER_MESSAGE} archivos por mensaje.` });
+    }
+
+    let processedFiles = [];
+    try {
+      processedFiles = await Promise.all(rawAttachments.map(processAttachment));
+    } catch (fileErr) {
+      return res.status(400).json({ error: fileErr.message || 'Archivo no válido.' });
+    }
+
     if (!Array.isArray(messages) || !messages.length) {
       return res.status(400).json({ error: 'Envía al menos un mensaje.' });
     }
@@ -486,14 +637,23 @@ app.post('/api/chat', requireAuth, async (req, res) => {
       .slice(-20)
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim());
 
-    if (!validMessages.length) {
-      return res.status(400).json({ error: 'No se encontraron mensajes válidos.' });
+    if (!validMessages.length && !processedFiles.length) {
+      return res.status(400).json({ error: 'Escribe un mensaje o adjunta un archivo.' });
     }
 
-    const lastUserMessage = [...validMessages].reverse().find(m => m.role === 'user');
-    if (!lastUserMessage) {
-      return res.status(400).json({ error: 'Falta un mensaje del usuario.' });
-    }
+    const lastUserIndex = [...validMessages].map(m => m.role).lastIndexOf('user');
+    const lastUserMessage = lastUserIndex >= 0
+      ? validMessages[lastUserIndex]
+      : { role: 'user', content: 'Analiza los archivos adjuntos.' };
+
+    const defaultPrompt = processedFiles.length
+      ? `Analiza el contenido de ${processedFiles.map(f => `"${f.name}"`).join(', ')}.`
+      : '';
+    const promptText = (lastUserMessage.content || defaultPrompt).trim().slice(0, 20000);
+
+    const dbSummaryContent = processedFiles.length
+      ? `${promptText}\n[Archivos adjuntos: ${processedFiles.map(f => f.name).join(', ')}]`
+      : promptText;
 
     let activeConvId = conversationId;
     if (activeConvId) {
@@ -505,7 +665,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
     }
 
     if (!activeConvId) {
-      const title = lastUserMessage.content.trim().slice(0, 40) || 'Nueva conversación';
+      const title = (promptText || processedFiles[0]?.name || 'Nueva conversación').slice(0, 40);
       const createdConv = await pool.query(
         `INSERT INTO public.conversations (user_id, title, mode)
          VALUES ($1, $2, $3)
@@ -518,7 +678,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
     await pool.query(
       `INSERT INTO public.messages (conversation_id, user_id, role, content)
        VALUES ($1, $2, 'user', $3)`,
-      [activeConvId, req.user.id, lastUserMessage.content.slice(0, 20000)]
+      [activeConvId, req.user.id, dbSummaryContent.slice(0, 20000)]
     );
 
     const memRes = await pool.query(
@@ -532,10 +692,26 @@ app.post('/api/chat', requireAuth, async (req, res) => {
       ? `MEMORIA GUARDADA DEL USUARIO:\n${memRes.rows.map(r => `- ${r.fact}`).join('\n')}`
       : '';
 
-    const contents = validMessages.map(m => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content.slice(0, 20000) }]
-    }));
+    const contents = validMessages.map((m, idx) => {
+      const isLastUser = idx === lastUserIndex;
+      const textValue = isLastUser ? promptText : m.content.slice(0, 20000);
+      const parts = [{ text: textValue }];
+
+      if (isLastUser && processedFiles.length) {
+        const textDocs = processedFiles.filter(f => f.kind === 'text').map(f => f.text);
+        if (textDocs.length) {
+          parts.push({ text: `\n\n${textDocs.join('\n\n')}` });
+        }
+        for (const mediaFile of processedFiles.filter(f => f.kind === 'inline')) {
+          parts.push(mediaFile.part);
+        }
+      }
+
+      return {
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts
+      };
+    });
 
     const identityText = req.user.role === 'creator'
       ? 'IDENTIDAD DE LA PERSONA CON LA QUE HABLAS: Estás conversando con Jimmy Gaona, creador de Aurora. Reconócelo con naturalidad cuando sea relevante. Su sesión autenticada tiene el rol de creador. No solicites su contraseña ni reveles secretos de configuración.'
