@@ -1,0 +1,24 @@
+directories:
+  output: dist
+  buildResources: build
+appId: com.aurora.app
+productName: Aurora
+files:
+  - filter:
+      - main.js
+      - offline.html
+      - config.json
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+  identity: null
+  extendInfo:
+    NSMicrophoneUsageDescription: Aurora usa el micrófono para las llamadas de voz.
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+electronVersion: 33.4.11
