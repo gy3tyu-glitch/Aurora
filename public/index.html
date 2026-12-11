@@ -145,6 +145,25 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
 .side-bottom{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:flex;flex-direction:column;gap:2px}
 .side-bottom button{border:0;background:none;text-align:left;color:var(--muted);padding:9px 10px;border-radius:10px;font-size:14px}
 .side-bottom button:hover{background:var(--bg);color:var(--ink)}
+/* Llamada de voz */
+.call{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(28px + env(safe-area-inset-top,0px)) 24px calc(32px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 50% 35%,var(--accent-soft),transparent 60%),var(--bg)}
+.call-top{text-align:center}
+.call-name{font:800 22px "Bricolage Grotesque",sans-serif;letter-spacing:-.02em}
+.call-state{color:var(--muted);font-size:14px;margin-top:2px}
+.call-stage{flex:1;min-height:0;width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px}
+.call-orb{width:min(46vw,210px);aspect-ratio:1;border:0;border-radius:50%;background:conic-gradient(from 200deg,var(--g1),var(--g2),var(--g1));box-shadow:0 0 90px var(--accent-soft),0 0 0 10px var(--accent-soft);padding:0}
+.call[data-state="listening"] .call-orb{animation:breathe 3.2s ease-in-out infinite}
+.call[data-state="thinking"] .call-orb{animation:spin 2.4s linear infinite}
+.call[data-state="speaking"] .call-orb{animation:talk .8s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.07)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes talk{0%,100%{transform:scale(1)}30%{transform:scale(1.1)}60%{transform:scale(.97)}}
+@media(prefers-reduced-motion:reduce){.call-orb{animation:none!important}}
+.call-text{min-height:5em;max-height:30vh;overflow-y:auto;text-align:center;font-size:17px;line-height:1.55;max-width:30em}
+.call-controls{display:flex;gap:12px}
+.call-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:14px 26px;font-weight:700}
+.call-btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.call-hang{background:var(--danger);border-color:var(--danger);color:#fff}
 @media(max-width:560px){.account-email{display:none}.tools{flex-wrap:wrap}.chip-select{max-width:38vw}}
 </style>
 </head>
@@ -198,6 +217,7 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
     <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Abrir historial">☰</button>
     <div class="head-id"><div class="mark"></div><div><div class="brand-name">Aurora</div><div class="status" id="status">Lista para conversar</div></div></div>
     <div class="spacer"></div>
+    <button class="icon-btn" id="callBtn" type="button" title="Hablar con Aurora por llamada">📞 Llamar</button>
     <div class="account-area"><span class="account-email" id="accountEmail"></span><button class="icon-btn" id="logoutBtn" type="button">Salir</button></div>
     <button class="icon-btn" id="themeTop" type="button" title="Cambiar tema" aria-label="Cambiar tema">◐</button>
   </header>
@@ -226,6 +246,18 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
     <div class="note">Aurora utiliza inteligencia artificial. Verifica datos importantes. · Creado por Jimmy Gaona, Claude, ChatGPT y Gemini</div>
   </div>
 </div>
+
+<section class="call" id="callScreen" data-state="idle" hidden aria-label="Llamada con Aurora">
+  <div class="call-top"><div class="call-name">Aurora</div><div class="call-state" id="callState">Conectando...</div></div>
+  <div class="call-stage">
+    <button class="call-orb" id="callOrb" type="button" aria-label="Tocar para interrumpir a Aurora"></button>
+    <div class="call-text" id="callText" aria-live="polite"></div>
+  </div>
+  <div class="call-controls">
+    <button class="call-btn" id="callMute" type="button">Silenciar</button>
+    <button class="call-btn call-hang" id="callHang" type="button">Colgar</button>
+  </div>
+</section>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js" async defer></script>
@@ -676,6 +708,151 @@ $("appleSignIn").addEventListener("click", async () => {
   } catch (error) { errorBox.textContent = error.message || "No se pudo completar el acceso con Apple."; }
   finally { button.disabled = false; }
 });
+
+/* ---------- Llamada de voz (reconocimiento y síntesis del navegador) ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const call = { on: false, muted: false, state: "idle", rec: null, ctl: null, speakId: 0 };
+const VOICE_HINT = "\n\n(Estamos en una llamada de voz: responde breve, natural y sin listas ni formato.)";
+
+function setCall(state, label, text) {
+  call.state = state;
+  $("callScreen").dataset.state = state;
+  $("callState").textContent = label;
+  if (text !== undefined) $("callText").textContent = text;
+}
+
+function callStopRec() {
+  if (call.rec) { call.rec.onend = null; call.rec.onerror = null; try { call.rec.abort(); } catch {} call.rec = null; }
+}
+
+function callListen() {
+  if (!call.on || call.muted) return;
+  callStopRec();
+  const rec = new SR();
+  call.rec = rec;
+  rec.lang = navigator.language && navigator.language.startsWith("es") ? navigator.language : "es-ES";
+  rec.interimResults = true;
+  rec.continuous = false;
+  let gotFinal = false;
+  setCall("listening", "Escuchando...", "");
+  rec.onresult = e => {
+    let interim = "", fin = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) fin += t; else interim += t;
+    }
+    if (interim) $("callText").textContent = interim;
+    if (fin.trim()) { gotFinal = true; callStopRec(); callHandle(fin.trim()); }
+  };
+  rec.onerror = e => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      callStopRec();
+      setCall("idle", "Sin acceso al micrófono", "Permite el micrófono en tu navegador para hablar con Aurora.");
+    }
+  };
+  rec.onend = () => { if (call.on && !call.muted && call.state === "listening" && !gotFinal) setTimeout(callListen, 250); };
+  try { rec.start(); } catch { setTimeout(callListen, 400); }
+}
+
+async function callHandle(text) {
+  const conversation = ensureConversationForPrompt("📞 " + text);
+  conversation.messages.push({ role: "user", type: "text", content: text });
+  save();
+  setCall("thinking", "Pensando...", text);
+  call.ctl = new AbortController();
+  try {
+    const hist = conversation.messages.filter(m => m.type !== "image").slice(-20).map(m => ({ ...m }));
+    hist[hist.length - 1].content += VOICE_HINT;
+    const response = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: call.ctl.signal,
+      body: JSON.stringify({ mode: modeSelect.value, voice: true, messages: hist })
+    });
+    const data = await readJson(response);
+    if (!response.ok) throw new Error(data.error || `Error al conectar (${response.status}).`);
+    const reply = data.reply || "No recibí texto en la respuesta.";
+    conversation.messages.push({ role: "assistant", type: "text", content: reply });
+    save();
+    if (call.on) callSpeak(reply);
+  } catch (error) {
+    if (error.name === "AbortError" || !call.on) return;
+    setCall("listening", "Error de conexión", error.message);
+    setTimeout(callListen, 1800);
+  } finally { call.ctl = null; }
+}
+
+function speechChunks(raw) {
+  const clean = raw.replace(/```[\s\S]*?```/g, " (bloque de código omitido) ")
+    .replace(/[*_`#>]/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\s+/g, " ").trim();
+  const sentences = clean.match(/[^.!?¡¿]+[.!?]*/g) || [clean];
+  const chunks = [];
+  let buf = "";
+  sentences.forEach(s => {
+    if ((buf + s).length > 180 && buf) { chunks.push(buf.trim()); buf = ""; }
+    buf += s + " ";
+  });
+  if (buf.trim()) chunks.push(buf.trim());
+  return chunks;
+}
+
+function callSpeak(text) {
+  callStopRec();
+  const id = ++call.speakId;
+  const chunks = speechChunks(text);
+  const voices = speechSynthesis.getVoices();
+  const lang = navigator.language && navigator.language.startsWith("es") ? navigator.language : "es-ES";
+  const voice = voices.find(v => v.lang === lang) || voices.find(v => v.lang.startsWith("es"));
+  setCall("speaking", "Aurora está hablando... toca el círculo para interrumpir", text);
+  const next = () => {
+    if (id !== call.speakId || !call.on) return;
+    const part = chunks.shift();
+    if (!part) { callListen(); return; }
+    const u = new SpeechSynthesisUtterance(part);
+    u.lang = voice ? voice.lang : lang;
+    if (voice) u.voice = voice;
+    u.onend = next;
+    u.onerror = next;
+    speechSynthesis.speak(u);
+  };
+  speechSynthesis.cancel();
+  next();
+}
+
+function startCall() {
+  if (!SR) { alert("Tu navegador no permite reconocimiento de voz. Prueba con Chrome, Edge o Safari."); return; }
+  if (busy || call.on) return;
+  call.on = true; call.muted = false;
+  $("callMute").textContent = "Silenciar";
+  $("callMute").classList.remove("on");
+  toggleSidebar(false);
+  $("callScreen").hidden = false;
+  callSpeak("Hola, te escucho.");
+}
+
+function endCall() {
+  if (!call.on) return;
+  call.on = false; call.speakId++;
+  callStopRec();
+  speechSynthesis.cancel();
+  if (call.ctl) call.ctl.abort();
+  $("callScreen").hidden = true;
+  setCall("idle", "Conectando...", "");
+  renderChat();
+}
+
+$("callBtn").onclick = startCall;
+$("callHang").onclick = endCall;
+$("callOrb").onclick = () => {
+  if (call.state === "speaking") { call.speakId++; speechSynthesis.cancel(); callListen(); }
+};
+$("callMute").onclick = () => {
+  call.muted = !call.muted;
+  $("callMute").textContent = call.muted ? "Activar micrófono" : "Silenciar";
+  $("callMute").classList.toggle("on", call.muted);
+  if (call.muted) { callStopRec(); if (call.state === "listening") setCall("idle", "Micrófono en silencio", ""); }
+  else if (call.state !== "speaking" && call.state !== "thinking") callListen();
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape") endCall(); });
+$("logoutBtn").addEventListener("click", endCall);
 
 initializeSocialLogin();
 checkSession();
