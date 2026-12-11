@@ -3,166 +3,611 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aurora — Generador de Imágenes</title>
+  <title>Aurora — Asistente IA</title>
   <style>
-    * { box-sizing: border-box; }
-    body {
+    :root {
+      --bg: #0c0f17;
+      --panel: #141925;
+      --panel-2: #1b2232;
+      --border: #2a3349;
+      --text: #f3f5fa;
+      --muted: #9aa6bf;
+      --accent: #4f7cff;
+      --accent-2: #7c5cff;
+      --user-bg: #223561;
+      --error-bg: #2c1418;
+      --error-border: #8f2d3a;
+      --error-text: #fecdd3;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
       margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #0f1117;
-      color: #f3f4f6;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    header {
-      padding: 14px 20px;
-      border-bottom: 1px solid #242836;
-      background: #151822;
-      font-weight: 600;
-    }
-    main {
-      flex: 1;
-      max-width: 780px;
-      width: 100%;
+
+    .app {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      max-width: 960px;
       margin: 0 auto;
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
     }
-    #chat {
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 0 12px rgba(79, 124, 255, 0.7);
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: 0.2px;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .pill-btn:hover {
+      background: #232c40;
+      border-color: #3d4b6b;
+    }
+
+    .pill-btn.active {
+      background: rgba(79, 124, 255, 0.2);
+      border-color: var(--accent);
+      color: #cfe0ff;
+    }
+
+    main {
+      overflow-y: auto;
+      padding: 20px 18px;
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
-    .bubble {
-      background: #1a1f2e;
-      border: 1px solid #2b3248;
-      border-radius: 14px;
-      padding: 14px;
-      max-width: 90%;
+
+    .welcome {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
     }
-    .bubble.user {
+
+    .welcome h1 {
+      margin: 0 0 6px 0;
+      font-size: 1.2rem;
+    }
+
+    .welcome p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      max-width: 86%;
+      gap: 6px;
+    }
+
+    .msg.user {
       align-self: flex-end;
-      background: #253252;
-      border-color: #3b4f82;
     }
+
+    .msg.assistant {
+      align-self: flex-start;
+    }
+
+    .meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+      padding: 0 4px;
+    }
+
+    .bubble {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 15px;
+      line-height: 1.5;
+      font-size: 0.95rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg.user .bubble {
+      background: var(--user-bg);
+      border-color: #395594;
+      white-space: pre-wrap;
+    }
+
     .bubble.error {
-      border-color: #991b1b;
-      background: #2a1215;
-      color: #fecaca;
+      background: var(--error-bg);
+      border-color: var(--error-border);
+      color: var(--error-text);
     }
+
+    .bubble.image-bubble {
+      white-space: normal;
+    }
+
     .bubble img {
       display: block;
       max-width: 100%;
-      border-radius: 10px;
+      width: 100%;
+      max-height: 520px;
+      object-fit: contain;
+      border-radius: 12px;
       margin-top: 10px;
+      background: #090c12;
     }
-    .actions {
+
+    .img-toolbar {
       margin-top: 10px;
       display: flex;
-      gap: 10px;
       align-items: center;
-      font-size: 0.9rem;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.84rem;
     }
-    .actions a {
-      color: #93c5fd;
+
+    .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: #a9c7ff;
       text-decoration: none;
       font-weight: 500;
     }
-    .controls {
+
+    .download-link:hover {
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    footer {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 12px 18px 16px;
+    }
+
+    .composer-tools {
       display: flex;
+      align-items: center;
       gap: 8px;
+      margin-bottom: 10px;
       flex-wrap: wrap;
-      margin-top: auto;
-      padding-top: 12px;
-      border-top: 1px solid #242836;
+      font-size: 0.84rem;
+      color: var(--muted);
     }
-    #promptInput {
-      flex: 1;
-      min-width: 200px;
-      padding: 12px 14px;
-      border-radius: 10px;
-      border: 1px solid #2d354d;
-      background: #151822;
-      color: #f3f4f6;
-      font-size: 1rem;
-    }
-    #aspectRatioSelect, #generateImageBtn {
-      padding: 12px 14px;
-      border-radius: 10px;
-      border: 1px solid #2d354d;
-      background: #1d2334;
-      color: #f3f4f6;
-      font-size: 1rem;
+
+    select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.84rem;
       cursor: pointer;
     }
-    #generateImageBtn:disabled {
+
+    .composer-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    textarea {
+      flex: 1;
+      resize: none;
+      min-height: 46px;
+      max-height: 150px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.95rem;
+      line-height: 1.4;
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .action-btn {
+      height: 46px;
+      min-width: 46px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, transform 0.05s ease, border-color 0.15s ease;
+    }
+
+    .action-btn:hover:not(:disabled) {
+      background: #252f46;
+      border-color: #3f5075;
+    }
+
+    .action-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .action-btn.send-btn {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .action-btn.send-btn:hover:not(:disabled) {
+      background: #3d6be8;
+    }
+
+    .action-btn:disabled {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+
+    .hint {
+      margin-top: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 600px) {
+      .msg {
+        max-width: 95%;
+      }
+      main, header, footer {
+        padding-left: 12px;
+        padding-right: 12px;
+      }
     }
   </style>
 </head>
 <body>
-  <header>Aurora — Imágenes con Cloudflare Workers AI</header>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title">Aurora</div>
+          <div class="brand-sub">Chat · Imágenes (Cloudflare Workers AI)</div>
+        </div>
+      </div>
 
-  <main>
-    <div id="chat"></div>
+      <div class="header-actions">
+        <button id="voiceToggleBtn" class="pill-btn" type="button">Voz: OFF</button>
+        <button id="clearChatBtn" class="pill-btn" type="button">Limpiar chat</button>
+      </div>
+    </header>
 
-    <div class="controls">
-      <input
-        id="promptInput"
-        type="text"
-        placeholder="Describe una imagen para Aurora (ej. carro rojo al atardecer)..."
-        autocomplete="off"
-      />
-      <select id="aspectRatioSelect" aria-label="Formato de imagen">
-        <option value="1:1">1:1</option>
-        <option value="16:9">16:9</option>
-        <option value="9:16">9:16</option>
-      </select>
-      <button id="generateImageBtn" type="button" title="Generar imagen">🎨</button>
-    </div>
-  </main>
+    <main id="chatContainer">
+      <div class="welcome" id="welcomeCard">
+        <h1>Hola, soy Aurora</h1>
+        <p>
+          Escribe un mensaje para conversar o describe una escena y pulsa <strong>🎨</strong>
+          para generar una imagen con el formato elegido.
+        </p>
+      </div>
+    </main>
+
+    <footer>
+      <div class="composer-tools">
+        <label for="modeSelect">Modo:</label>
+        <select id="modeSelect">
+          <option value="equilibrado" selected>Equilibrado</option>
+          <option value="rapido">Rápido</option>
+          <option value="creativo">Creativo</option>
+          <option value="analitico">Analítico</option>
+        </select>
+
+        <label for="aspectRatioSelect">Formato 🎨:</label>
+        <select id="aspectRatioSelect">
+          <option value="1:1" selected>1:1</option>
+          <option value="16:9">16:9</option>
+          <option value="9:16">9:16</option>
+        </select>
+      </div>
+
+      <div class="composer-row">
+        <textarea
+          id="promptInput"
+          rows="1"
+          placeholder="Escribe un mensaje o describe una imagen para Aurora..."
+        ></textarea>
+
+        <button
+          id="imageBtn"
+          class="action-btn"
+          type="button"
+          title="Generar imagen con el texto escrito"
+          aria-label="Generar imagen"
+        >🎨</button>
+
+        <button
+          id="sendBtn"
+          class="action-btn send-btn"
+          type="button"
+          title="Enviar mensaje"
+          aria-label="Enviar mensaje"
+        >➤</button>
+      </div>
+
+      <div class="hint">
+        Enter para enviar mensaje · Shift + Enter para salto de línea · Botón 🎨 para generar imagen.
+      </div>
+    </footer>
+  </div>
 
   <script>
-    const chatEl = document.getElementById("chat");
+    const STORAGE_KEY = "aurora_chat_history_v1";
+
+    const chatContainer = document.getElementById("chatContainer");
+    const welcomeCard = document.getElementById("welcomeCard");
     const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const imageBtn = document.getElementById("imageBtn");
+    const modeSelect = document.getElementById("modeSelect");
     const aspectRatioSelect = document.getElementById("aspectRatioSelect");
-    const generateImageBtn = document.getElementById("generateImageBtn");
+    const voiceToggleBtn = document.getElementById("voiceToggleBtn");
+    const clearChatBtn = document.getElementById("clearChatBtn");
 
-    function escapeHtml(text) {
-      const div = document.createElement("div");
-      div.textContent = String(text ?? "");
-      return div.innerHTML;
+    let voiceEnabled = false;
+    let isBusy = false;
+    let messages = [];
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-60)));
+      } catch (e) {
+        // Ignorar errores de cuota de almacenamiento
+      }
     }
 
-    function appendUserBubble(text) {
-      const div = document.createElement("div");
-      div.className = "bubble user";
-      div.innerHTML = `<div>${escapeHtml(text)}</div>`;
-      chatEl.appendChild(div);
-      div.scrollIntoView({ behavior: "smooth", block: "end" });
+    function speakText(text) {
+      if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "es-ES";
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        // Ignorar si el navegador bloquea síntesis de voz
+      }
     }
 
-    function appendStatusBubble(text) {
-      const div = document.createElement("div");
-      div.className = "bubble";
-      div.textContent = text;
-      chatEl.appendChild(div);
-      div.scrollIntoView({ behavior: "smooth", block: "end" });
-      return div;
+    function autoResizeTextarea() {
+      promptInput.style.height = "auto";
+      promptInput.style.height = Math.min(promptInput.scrollHeight, 150) + "px";
     }
 
     function extensionFromMime(mimeType) {
-      if (!mimeType) return "png";
-      if (mimeType.includes("jpeg") || mimeType.includes("jpg")) return "jpg";
-      if (mimeType.includes("webp")) return "webp";
+      const m = String(mimeType || "").toLowerCase();
+      if (m.includes("jpeg") || m.includes("jpg")) return "jpg";
+      if (m.includes("webp")) return "webp";
       return "png";
     }
 
+    function createMessageElement(msg) {
+      const wrapper = document.createElement("div");
+      wrapper.className = `msg ${msg.role === "user" ? "user" : "assistant"}`;
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = msg.role === "user" ? "Tú" : "Aurora";
+      wrapper.appendChild(meta);
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+
+      if (msg.isError) {
+        bubble.classList.add("error");
+      }
+
+      if (msg.type === "image" && msg.imageDataUrl) {
+        bubble.classList.add("image-bubble");
+
+        const captionEl = document.createElement("div");
+        captionEl.textContent = msg.caption || msg.text || "Imagen generada";
+        bubble.appendChild(captionEl);
+
+        const imgEl = document.createElement("img");
+        imgEl.src = msg.imageDataUrl;
+        imgEl.alt = msg.caption || "Imagen generada por Aurora";
+        bubble.appendChild(imgEl);
+
+        const toolbar = document.createElement("div");
+        toolbar.className = "img-toolbar";
+
+        const modelLabel = document.createElement("span");
+        modelLabel.style.color = "var(--muted)";
+        modelLabel.textContent = msg.model ? `Modelo: ${msg.model}` : "Cloudflare Workers AI";
+
+        const downloadLink = document.createElement("a");
+        downloadLink.className = "download-link";
+        downloadLink.href = msg.imageDataUrl;
+        downloadLink.download = `aurora-${Date.now()}.${extensionFromMime(msg.mimeType)}`;
+        downloadLink.textContent = "⬇ Descargar imagen";
+
+        toolbar.appendChild(modelLabel);
+        toolbar.appendChild(downloadLink);
+        bubble.appendChild(toolbar);
+      } else {
+        bubble.textContent = msg.text || "";
+      }
+
+      wrapper.appendChild(bubble);
+      return { wrapper, bubble };
+    }
+
+    function addMessage(msg, { persist = true, speak = false } = {}) {
+      if (welcomeCard && welcomeCard.parentNode) {
+        welcomeCard.remove();
+      }
+      const { wrapper, bubble } = createMessageElement(msg);
+      chatContainer.appendChild(wrapper);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+
+      if (persist) {
+        messages.push(msg);
+        saveHistory();
+      }
+      if (speak && msg.role === "assistant" && !msg.isError && msg.text) {
+        speakText(msg.text);
+      }
+      return { wrapper, bubble };
+    }
+
+    function setControlsDisabled(disabled) {
+      isBusy = disabled;
+      sendBtn.disabled = disabled;
+      imageBtn.disabled = disabled;
+      promptInput.disabled = disabled;
+    }
+
+    async function parseJsonSafe(response) {
+      const raw = await response.text();
+      try {
+        return { raw, data: JSON.parse(raw) };
+      } catch {
+        return { raw, data: null };
+      }
+    }
+
+    async function handleSendText() {
+      if (isBusy) return;
+      const text = promptInput.value.trim();
+      if (!text) {
+        promptInput.focus();
+        return;
+      }
+
+      promptInput.value = "";
+      autoResizeTextarea();
+
+      addMessage({ role: "user", type: "text", text });
+      setControlsDisabled(true);
+
+      const { bubble: tempBubble } = addMessage(
+        { role: "assistant", type: "text", text: "Pensando..." },
+        { persist: false }
+      );
+
+      try {
+        const historyPayload = messages
+          .filter((m) => m.type === "text" && !m.isError)
+          .slice(-12)
+          .map((m) => ({ role: m.role, content: m.text }));
+
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            mode: modeSelect.value,
+            history: historyPayload
+          })
+        });
+
+        const { raw, data } = await parseJsonSafe(response);
+
+        if (!response.ok || (data && data.ok === false)) {
+          const errMsg =
+            (data && (data.error || data.message)) ||
+            raw ||
+            `Error HTTP ${response.status}`;
+          throw new Error(errMsg);
+        }
+
+        const replyText =
+          (data && (data.reply || data.response || data.text || data.message)) ||
+          raw ||
+          "Sin respuesta.";
+
+        tempBubble.textContent = replyText;
+        messages.push({ role: "assistant", type: "text", text: replyText });
+        saveHistory();
+        speakText(replyText);
+      } catch (err) {
+        tempBubble.classList.add("error");
+        const errText = `Error en el chat: ${err.message}`;
+        tempBubble.textContent = errText;
+        messages.push({ role: "assistant", type: "text", text: errText, isError: true });
+        saveHistory();
+      } finally {
+        setControlsDisabled(false);
+        promptInput.focus();
+      }
+    }
+
     async function handleGenerateImage() {
+      if (isBusy) return;
       const prompt = promptInput.value.trim();
       const aspectRatio = aspectRatioSelect.value;
 
@@ -171,10 +616,21 @@
         return;
       }
 
-      appendUserBubble(`🎨 ${prompt} (${aspectRatio})`);
       promptInput.value = "";
-      generateImageBtn.disabled = true;
-      const loadingBubble = appendStatusBubble("Generando imagen con Aurora...");
+      autoResizeTextarea();
+
+      addMessage({
+        role: "user",
+        type: "text",
+        text: `🎨 ${prompt} (${aspectRatio})`
+      });
+
+      setControlsDisabled(true);
+
+      const { wrapper: tempWrapper, bubble: tempBubble } = addMessage(
+        { role: "assistant", type: "text", text: "Generando imagen con Aurora..." },
+        { persist: false }
+      );
 
       try {
         const response = await fetch("/api/images/generate", {
@@ -183,42 +639,86 @@
           body: JSON.stringify({ prompt, aspectRatio })
         });
 
-        const rawText = await response.text();
-        let data;
-        try {
-          data = JSON.parse(rawText);
-        } catch {
-          throw new Error(rawText || `Error HTTP ${response.status}`);
+        const { raw, data } = await parseJsonSafe(response);
+
+        if (!response.ok || !data || data.ok === false || !data.imageDataUrl) {
+          const errMsg =
+            (data && data.error) ||
+            raw ||
+            `Error HTTP ${response.status} al generar la imagen.`;
+          throw new Error(errMsg);
         }
 
-        if (!response.ok || !data.ok || !data.imageDataUrl) {
-          throw new Error(data.error || `Error HTTP ${response.status}`);
-        }
+        const imageMsg = {
+          role: "assistant",
+          type: "image",
+          caption: data.caption || prompt,
+          text: data.caption || prompt,
+          imageDataUrl: data.imageDataUrl,
+          mimeType: data.mimeType || "image/png",
+          model: data.model || ""
+        };
 
-        const ext = extensionFromMime(data.mimeType);
-        loadingBubble.innerHTML = `
-          <div>${escapeHtml(data.caption || prompt)}</div>
-          <img src="${data.imageDataUrl}" alt="${escapeHtml(data.caption || prompt)}" />
-          <div class="actions">
-            <a href="${data.imageDataUrl}" download="aurora-${Date.now()}.${ext}">Descargar imagen</a>
-          </div>
-        `;
+        const { wrapper: finalWrapper } = createMessageElement(imageMsg);
+        tempWrapper.replaceWith(finalWrapper);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+
+        messages.push(imageMsg);
+        saveHistory();
       } catch (err) {
-        loadingBubble.classList.add("error");
-        loadingBubble.textContent = `No se pudo generar la imagen: ${err.message}`;
+        tempBubble.classList.add("error");
+        const errText = `No se pudo generar la imagen: ${err.message}`;
+        tempBubble.textContent = errText;
+        messages.push({ role: "assistant", type: "text", text: errText, isError: true });
+        saveHistory();
       } finally {
-        generateImageBtn.disabled = false;
+        setControlsDisabled(false);
         promptInput.focus();
       }
     }
 
-    generateImageBtn.addEventListener("click", handleGenerateImage);
+    function restoreHistory() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        if (Array.isArray(saved) && saved.length > 0) {
+          saved.forEach((m) => addMessage(m, { persist: false, speak: false }));
+          messages = saved;
+        }
+      } catch (e) {
+        messages = [];
+      }
+    }
+
+    sendBtn.addEventListener("click", handleSendText);
+    imageBtn.addEventListener("click", handleGenerateImage);
+
+    promptInput.addEventListener("input", autoResizeTextarea);
     promptInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
+      if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        handleGenerateImage();
+        handleSendText();
       }
     });
+
+    voiceToggleBtn.addEventListener("click", () => {
+      voiceEnabled = !voiceEnabled;
+      voiceToggleBtn.textContent = voiceEnabled ? "Voz: ON" : "Voz: OFF";
+      voiceToggleBtn.classList.toggle("active", voiceEnabled);
+      if (!voiceEnabled && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    });
+
+    clearChatBtn.addEventListener("click", () => {
+      messages = [];
+      localStorage.removeItem(STORAGE_KEY);
+      chatContainer.innerHTML = "";
+      if (welcomeCard) {
+        chatContainer.appendChild(welcomeCard);
+      }
+    });
+
+    restoreHistory();
   </script>
 </body>
 </html>
