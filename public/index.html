@@ -736,11 +736,6 @@ textarea {
 .auth-field { display:block; font-size:12px; font-weight:700; margin:13px 0 6px; }
 .auth-input { width:100%; border:1px solid var(--line); border-radius:10px; padding:12px; background:var(--bg); color:var(--ink); outline:none; }
 .auth-input:focus { border-color:var(--accent); }
-.oauth-buttons { display:grid; gap:9px; margin-top:15px; }
-.oauth-btn { width:100%; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--line); border-radius:11px; padding:12px; background:var(--bg); color:var(--ink); font-weight:650; cursor:pointer; }
-.oauth-btn:disabled { opacity:.55; cursor:not-allowed; }
-.oauth-divider { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:11px; margin:15px 0 3px; }
-.oauth-divider:before,.oauth-divider:after { content:""; height:1px; background:var(--line); flex:1; }
 .auth-submit { width:100%; border:0; border-radius:11px; padding:13px; margin-top:18px; background:var(--accent); color:white; font-weight:700; cursor:pointer; }
 .auth-error { min-height:18px; color:var(--danger); font-size:12.5px; margin-top:10px; }
 </style>
@@ -770,7 +765,7 @@ textarea {
       <label class="auth-field" for="authEmail">Correo electrónico</label>
       <input class="auth-input" id="authEmail" type="email" required placeholder="tu@correo.com">
       <label class="auth-field" for="authPassword">Contraseña</label>
-      <input class="auth-input" id="authPassword" type="password" required minlength="6" placeholder="Mínimo 6 caracteres">
+      <input class="auth-input" id="authPassword" type="password" required minlength="8" placeholder="Mínimo 8 caracteres">
       <button class="auth-submit" id="authSubmit" type="submit">Continuar</button>
       <div class="auth-error" id="authError"></div>
     </form>
@@ -808,7 +803,7 @@ textarea {
       <select id="modeSelect" class="mode-select" title="Estilo de respuesta">
         <option value="balanced">Modo: Equilibrada</option>
         <option value="creative">Modo: Creativa</option>
-        <option value="precise">Modo: Precisa</option>
+        <option value="code">Modo: Código</option>
       </select>
       <span id="accountEmail" class="account-email"></span>
       <button type="button" id="logoutBtn" class="icon-btn">Salir</button>
@@ -822,8 +817,8 @@ textarea {
       <div class="composer-box">
         <div id="attachmentsPreview" class="attachments-list hidden"></div>
         <div class="composer">
-          <input type="file" id="fileInput" class="hidden" multiple accept="image/*,video/*,.pdf,.txt,.csv,.docx,.xlsx,.xls,.pptx">
-          <button type="button" id="attachBtn" class="tool-btn" title="Adjuntar imagen, video, PDF u Office">📎</button>
+          <input type="file" id="fileInput" class="hidden" multiple accept="image/*,video/*,.pdf,.txt,.csv,.md,.json,.docx,.xlsx,.xls,.pptx">
+          <button type="button" id="attachBtn" class="tool-btn" title="Adjuntar hasta 5 archivos (máx. 12 MB c/u)">📎</button>
           <button type="button" id="micBtn" class="tool-btn" title="Hablar por micrófono">🎤</button>
           <button type="button" id="stopVoiceBtn" class="tool-btn" title="Silenciar o detener voz">🔇</button>
           <textarea id="promptInput" rows="1" placeholder="Escribe un mensaje a Aurora o adjunta un archivo..."></textarea>
@@ -1011,8 +1006,12 @@ $('attachBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files || []);
   for (const file of files) {
-    if (file.size > 20 * 1024 * 1024) {
-      alert(`El archivo "${file.name}" supera el límite de 20 MB.`);
+    if (state.pendingFiles.length >= 5) {
+      alert('Puedes adjuntar hasta 5 archivos por mensaje.');
+      break;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      alert(`El archivo "${file.name}" supera el límite de 12 MB.`);
       continue;
     }
     const base64 = await fileToBase64(file);
@@ -1062,7 +1061,16 @@ function renderAttachmentsPreview() {
   });
 }
 
-// --- AUTENTICACIÓN ---
+// --- AUTENTICACIÓN (alineada con /api/auth/* de server.js) ---
+async function parseJsonResponse(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Respuesta inesperada del servidor (HTTP ${res.status}). Verifica que la carpeta del repositorio se llame "public".`);
+  }
+}
+
 function setAuthTab(mode) {
   state.authMode = mode;
   $('tabLogin').classList.toggle('active', mode === 'login');
@@ -1078,7 +1086,7 @@ $('tabRegister').addEventListener('click', () => setAuthTab('register'));
 $('authForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('authError').textContent = '';
-  const endpoint = state.authMode === 'login' ? '/api/login' : '/api/register';
+  const endpoint = state.authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
   const payload = {
     name: $('authName').value.trim(),
     email: $('authEmail').value.trim(),
@@ -1090,7 +1098,7 @@ $('authForm').addEventListener('submit', async (e) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    const data = await res.json();
+    const data = await parseJsonResponse(res);
     if (!res.ok) throw new Error(data.error || 'Error de autenticación');
     await bootstrapApp(data.user);
   } catch (err) {
@@ -1100,7 +1108,7 @@ $('authForm').addEventListener('submit', async (e) => {
 
 $('logoutBtn').addEventListener('click', async () => {
   stopSpeaking();
-  await fetch('/api/logout', { method: 'POST' });
+  await fetch('/api/auth/logout', { method: 'POST' });
   state.user = null;
   $('appScreen').classList.add('hidden');
   $('authScreen').classList.remove('hidden');
@@ -1109,10 +1117,10 @@ $('logoutBtn').addEventListener('click', async () => {
 // --- CONVERSACIONES Y CHAT ---
 async function checkSession() {
   try {
-    const res = await fetch('/api/me');
+    const res = await fetch('/api/auth/me');
     if (res.ok) {
-      const data = await res.json();
-      if (data.user) {
+      const data = await parseJsonResponse(res);
+      if (data.authenticated && data.user) {
         await bootstrapApp(data.user);
         return;
       }
@@ -1133,7 +1141,7 @@ async function loadConversations() {
   try {
     const res = await fetch('/api/conversations');
     if (res.ok) {
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       state.conversations = Array.isArray(data) ? data : (data.conversations || []);
     }
   } catch (_) {
@@ -1141,9 +1149,22 @@ async function loadConversations() {
   }
   if (state.conversations.length && !state.activeId) {
     state.activeId = state.conversations[0].id;
+    await fetchConversationMessages(state.activeId);
   }
   renderHistory();
   renderChat();
+}
+
+async function fetchConversationMessages(id) {
+  const conv = state.conversations.find(c => c.id === id);
+  if (!conv || conv.messages) return;
+  try {
+    const res = await fetch(`/api/conversations/${encodeURIComponent(id)}`);
+    if (res.ok) {
+      const full = await parseJsonResponse(res);
+      conv.messages = full.messages || [];
+    }
+  } catch (_) {}
 }
 
 function getActiveConversation() {
@@ -1159,9 +1180,14 @@ $('newChatBtn').addEventListener('click', () => {
 });
 
 $('clearHistoryBtn').addEventListener('click', async () => {
+  if (!state.conversations.length) return;
   if (!confirm('¿Seguro que deseas borrar todo tu historial?')) return;
   stopSpeaking();
-  await fetch('/api/conversations', { method: 'DELETE' });
+  await Promise.all(
+    state.conversations
+      .filter(c => !String(c.id).startsWith('local-'))
+      .map(c => fetch(`/api/conversations/${encodeURIComponent(c.id)}`, { method: 'DELETE' }))
+  );
   state.conversations = [];
   state.activeId = null;
   renderHistory();
@@ -1181,14 +1207,7 @@ function renderHistory() {
     btn.addEventListener('click', async () => {
       stopSpeaking();
       state.activeId = btn.dataset.id;
-      const conv = getActiveConversation();
-      if (conv && !conv.messages) {
-        const res = await fetch(`/api/conversations/${encodeURIComponent(state.activeId)}`);
-        if (res.ok) {
-          const full = await res.json();
-          conv.messages = full.messages || [];
-        }
-      }
+      await fetchConversationMessages(state.activeId);
       renderHistory();
       renderChat();
       closeMobileSidebar();
@@ -1199,9 +1218,14 @@ function renderHistory() {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.del;
-      await fetch(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!String(id).startsWith('local-')) {
+        await fetch(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      }
       state.conversations = state.conversations.filter(c => c.id !== id);
-      if (state.activeId === id) state.activeId = state.conversations[0]?.id || null;
+      if (state.activeId === id) {
+        state.activeId = state.conversations[0]?.id || null;
+        if (state.activeId) await fetchConversationMessages(state.activeId);
+      }
       renderHistory();
       renderChat();
     });
@@ -1290,7 +1314,7 @@ async function sendMessage() {
   if (!conv) {
     conv = {
       id: 'local-' + Date.now(),
-      title: (text || attachments[0]?.name || 'Nueva consulta').slice(0, 42),
+      title: (text || attachments[0]?.name || 'Nueva consulta').slice(0, 40),
       messages: []
     };
     state.conversations.unshift(conv);
@@ -1298,9 +1322,11 @@ async function sendMessage() {
   }
   if (!conv.messages) conv.messages = [];
 
+  const userPrompt = text || `Analiza el contenido de ${attachments.map(a => `"${a.name}"`).join(', ')}.`;
+
   conv.messages.push({
     role: 'user',
-    content: text || '(Archivo adjunto)',
+    content: userPrompt,
     attachments: attachments.map(a => ({ name: a.name, mimeType: a.mimeType }))
   });
 
@@ -1318,26 +1344,31 @@ async function sendMessage() {
   setStatus('Aurora está pensando...');
 
   try {
+    const apiMessages = conv.messages.map(m => ({
+      role: m.role,
+      content: m.content
+    }));
+
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: state.abortController.signal,
       body: JSON.stringify({
         conversationId: String(conv.id).startsWith('local-') ? null : conv.id,
-        message: text,
+        messages: apiMessages,
         mode: $('modeSelect').value,
         attachments
       })
     });
 
-    const data = await res.json();
+    const data = await parseJsonResponse(res);
     if (!res.ok) throw new Error(data.error || 'Error al obtener respuesta');
 
     if (data.conversationId) {
       conv.id = data.conversationId;
       state.activeId = data.conversationId;
     }
-    const reply = data.reply || data.text || '';
+    const reply = data.reply || '';
     conv.messages.push({ role: 'assistant', content: reply });
     renderHistory();
     renderChat();
