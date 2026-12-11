@@ -1,24 +1,33 @@
 {
-  "name": "aurora-asistente-ia",
-  "version": "1.0.2-beta",
-  "private": true,
-  "description": "Asistente web Aurora con Gemini, visión/archivos y Aurora Voice",
-  "main": "server.js",
+  "name": "aurora-app",
+  "version": "1.0.0",
+  "description": "Aurora: aplicación de escritorio",
+  "main": "main.js",
+  "author": "Jimmy Gaona",
+  "license": "UNLICENSED",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "electron .",
+    "build:mac": "electron-builder --mac",
+    "build:win": "electron-builder --win"
   },
-  "engines": {
-    "node": ">=18.0.0"
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
   },
-  "dependencies": {
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "google-auth-library": "^9.15.1",
-    "jose": "^5.9.6",
-    "jszip": "^3.10.2",
-    "mammoth": "^1.8.0",
-    "node-xlsx": "^0.25.0",
-    "pg": "^8.13.3"
+  "build": {
+    "appId": "com.aurora.app",
+    "productName": "Aurora",
+    "files": ["main.js", "offline.html", "config.json"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": ["dmg"],
+      "identity": null,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Aurora usa el micrófono para las llamadas de voz."
+      }
+    },
+    "win": { "target": ["nsis"] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
   }
 }
