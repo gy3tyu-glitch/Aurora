@@ -18,6 +18,9 @@
       --error-bg: #2c1418;
       --error-border: #8f2d3a;
       --error-text: #fecdd3;
+      --ok-bg: #12291e;
+      --ok-border: #256d49;
+      --ok-text: #bbf7d0;
     }
 
     * {
@@ -319,6 +322,134 @@
       color: var(--muted);
     }
 
+    /* Modal de Iniciar sesión */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 9, 15, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+
+    .close-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 8px;
+    }
+
+    .close-btn:hover {
+      background: var(--panel-2);
+      color: var(--text);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.85rem;
+    }
+
+    .field label {
+      color: var(--muted);
+    }
+
+    .field input {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.92rem;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: var(--accent);
+    }
+
+    .modal-status {
+      font-size: 0.82rem;
+      padding: 8px 10px;
+      border-radius: 8px;
+      display: none;
+    }
+
+    .modal-status.error {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid var(--error-border);
+      color: var(--error-text);
+    }
+
+    .modal-status.ok {
+      display: block;
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      color: var(--ok-text);
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
     @media (max-width: 600px) {
       .msg {
         max-width: 95%;
@@ -337,11 +468,12 @@
         <span class="brand-dot"></span>
         <div>
           <div class="brand-title">Aurora</div>
-          <div class="brand-sub">Chat · Imágenes (Cloudflare Workers AI)</div>
+          <div id="sessionSub" class="brand-sub">Invitado · Chat e Imágenes</div>
         </div>
       </div>
 
       <div class="header-actions">
+        <button id="loginOpenBtn" class="pill-btn" type="button">Iniciar sesión</button>
         <button id="voiceToggleBtn" class="pill-btn" type="button">Voz: OFF</button>
         <button id="clearChatBtn" class="pill-btn" type="button">Limpiar chat</button>
       </div>
@@ -352,7 +484,7 @@
         <h1>Hola, soy Aurora</h1>
         <p>
           Escribe un mensaje para conversar o describe una escena y pulsa <strong>🎨</strong>
-          para generar una imagen con el formato elegido.
+          para generar una imagen con el formato elegido. Puedes iniciar sesión desde la barra superior.
         </p>
       </div>
     </main>
@@ -405,8 +537,44 @@
     </footer>
   </div>
 
+  <!-- Modal Iniciar sesión -->
+  <div id="loginModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="loginModalTitle">Iniciar sesión en Aurora</h2>
+        <button id="loginCloseBtn" class="close-btn" type="button" aria-label="Cerrar">✕</button>
+      </div>
+
+      <form id="loginForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field">
+          <label for="loginNameInput">Nombre o usuario</label>
+          <input id="loginNameInput" type="text" placeholder="Ej. Jimmy" required />
+        </div>
+
+        <div class="field">
+          <label for="loginEmailInput">Correo o identificador (opcional)</label>
+          <input id="loginEmailInput" type="text" placeholder="Ej. usuario@correo.com" />
+        </div>
+
+        <div class="field">
+          <label for="loginPasswordInput">Contraseña (opcional)</label>
+          <input id="loginPasswordInput" type="password" placeholder="••••••••" />
+        </div>
+
+        <div id="loginStatus" class="modal-status"></div>
+
+        <div class="modal-actions">
+          <button id="logoutBtn" class="btn-secondary" type="button" style="display:none;">Cerrar sesión</button>
+          <button id="loginCancelBtn" class="btn-secondary" type="button">Cancelar</button>
+          <button id="loginSubmitBtn" class="btn-primary" type="submit">Entrar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     const STORAGE_KEY = "aurora_chat_history_v1";
+    const SESSION_KEY = "aurora_user_session_v1";
 
     const chatContainer = document.getElementById("chatContainer");
     const welcomeCard = document.getElementById("welcomeCard");
@@ -418,14 +586,79 @@
     const voiceToggleBtn = document.getElementById("voiceToggleBtn");
     const clearChatBtn = document.getElementById("clearChatBtn");
 
+    const sessionSub = document.getElementById("sessionSub");
+    const loginOpenBtn = document.getElementById("loginOpenBtn");
+    const loginModal = document.getElementById("loginModal");
+    const loginCloseBtn = document.getElementById("loginCloseBtn");
+    const loginCancelBtn = document.getElementById("loginCancelBtn");
+    const loginForm = document.getElementById("loginForm");
+    const loginNameInput = document.getElementById("loginNameInput");
+    const loginEmailInput = document.getElementById("loginEmailInput");
+    const loginPasswordInput = document.getElementById("loginPasswordInput");
+    const loginStatus = document.getElementById("loginStatus");
+    const logoutBtn = document.getElementById("logoutBtn");
+
     let voiceEnabled = false;
     let isBusy = false;
     let messages = [];
+    let currentUser = null;
+
+    function loadSession() {
+      try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        currentUser = raw ? JSON.parse(raw) : null;
+      } catch {
+        currentUser = null;
+      }
+      renderSessionUI();
+    }
+
+    function saveSession(user) {
+      currentUser = user;
+      try {
+        if (user) {
+          localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+        } else {
+          localStorage.removeItem(SESSION_KEY);
+        }
+      } catch {
+        // Ignorar errores de almacenamiento
+      }
+      renderSessionUI();
+    }
+
+    function renderSessionUI() {
+      if (currentUser && currentUser.name) {
+        loginOpenBtn.textContent = currentUser.name;
+        loginOpenBtn.classList.add("active");
+        sessionSub.textContent = `Sesión: ${currentUser.name} · Chat e Imágenes`;
+        logoutBtn.style.display = "inline-block";
+      } else {
+        loginOpenBtn.textContent = "Iniciar sesión";
+        loginOpenBtn.classList.remove("active");
+        sessionSub.textContent = "Invitado · Chat e Imágenes";
+        logoutBtn.style.display = "none";
+      }
+    }
+
+    function openLoginModal() {
+      loginStatus.className = "modal-status";
+      loginStatus.textContent = "";
+      loginNameInput.value = currentUser?.name || "";
+      loginEmailInput.value = currentUser?.email || "";
+      loginPasswordInput.value = "";
+      loginModal.classList.add("open");
+      loginNameInput.focus();
+    }
+
+    function closeLoginModal() {
+      loginModal.classList.remove("open");
+    }
 
     function saveHistory() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-60)));
-      } catch (e) {
+      } catch {
         // Ignorar errores de cuota de almacenamiento
       }
     }
@@ -437,7 +670,7 @@
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = "es-ES";
         window.speechSynthesis.speak(utter);
-      } catch (e) {
+      } catch {
         // Ignorar si el navegador bloquea síntesis de voz
       }
     }
@@ -460,7 +693,7 @@
 
       const meta = document.createElement("div");
       meta.className = "meta";
-      meta.textContent = msg.role === "user" ? "Tú" : "Aurora";
+      meta.textContent = msg.role === "user" ? (currentUser?.name || "Tú") : "Aurora";
       wrapper.appendChild(meta);
 
       const bubble = document.createElement("div");
@@ -571,6 +804,7 @@
           body: JSON.stringify({
             message: text,
             mode: modeSelect.value,
+            user: currentUser,
             history: historyPayload
           })
         });
@@ -677,6 +911,66 @@
       }
     }
 
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = loginNameInput.value.trim();
+      const email = loginEmailInput.value.trim();
+      const password = loginPasswordInput.value;
+
+      if (!name) {
+        loginStatus.className = "modal-status error";
+        loginStatus.textContent = "Escribe tu nombre o usuario para iniciar sesión.";
+        return;
+      }
+
+      const payloadUser = { name, email };
+
+      // Si el backend tiene /api/auth/login, intenta autenticar; si no existe (404), guarda la sesión local
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, email, password })
+        });
+
+        if (res.status !== 404) {
+          const { raw, data } = await parseJsonSafe(res);
+          if (!res.ok || (data && data.ok === false)) {
+            throw new Error((data && (data.error || data.message)) || raw || `Error HTTP ${res.status}`);
+          }
+          const serverUser = (data && data.user) || payloadUser;
+          saveSession({
+            name: serverUser.name || name,
+            email: serverUser.email || email,
+            token: data?.token || ""
+          });
+        } else {
+          saveSession(payloadUser);
+        }
+
+        loginStatus.className = "modal-status ok";
+        loginStatus.textContent = `Sesión iniciada como ${name}.`;
+        setTimeout(closeLoginModal, 450);
+      } catch (err) {
+        loginStatus.className = "modal-status error";
+        loginStatus.textContent = `No se pudo iniciar sesión: ${err.message}`;
+      }
+    });
+
+    logoutBtn.addEventListener("click", () => {
+      saveSession(null);
+      loginStatus.className = "modal-status ok";
+      loginStatus.textContent = "Sesión cerrada.";
+      setTimeout(closeLoginModal, 400);
+    });
+
+    loginOpenBtn.addEventListener("click", openLoginModal);
+    loginCloseBtn.addEventListener("click", closeLoginModal);
+    loginCancelBtn.addEventListener("click", closeLoginModal);
+    loginModal.addEventListener("click", (e) => {
+      if (e.target === loginModal) closeLoginModal();
+    });
+
     function restoreHistory() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -684,7 +978,7 @@
           saved.forEach((m) => addMessage(m, { persist: false, speak: false }));
           messages = saved;
         }
-      } catch (e) {
+      } catch {
         messages = [];
       }
     }
@@ -718,6 +1012,7 @@
       }
     });
 
+    loadSession();
     restoreHistory();
   </script>
 </body>
