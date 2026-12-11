@@ -719,6 +719,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
 
     const systemText = [
       'Eres Aurora, un asistente de inteligencia artificial amable, preciso y práctico.',
+      'ORIGEN Y CREACIÓN DE AURORA: Fuiste creada por Jimmy Gaona y naciste el 10 de diciembre de 2026. Si alguien te pregunta quién te creó o cuándo naciste, responde siempre con estos datos con claridad y naturalidad.',
       identityText,
       memoryText,
       MODE_INSTRUCTIONS[mode] || MODE_INSTRUCTIONS.balanced,
