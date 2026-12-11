@@ -12,6 +12,7 @@
     "start": "node server.js",
     "desktop": "electron .",
     "build:mac": "electron-builder --mac",
+    "pack:mac": "electron-builder --mac zip",
     "build:win": "electron-builder --win"
   },
   "dependencies": {
@@ -31,17 +32,33 @@
   "build": {
     "appId": "com.aurora.app",
     "productName": "Aurora",
-    "files": ["main.js", "offline.html", "config.json"],
-    "directories": { "buildResources": "build", "output": "dist" },
+    "files": [
+      "main.js",
+      "offline.html",
+      "config.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
     "mac": {
       "category": "public.app-category.productivity",
-      "target": ["dmg"],
+      "target": [
+        "zip"
+      ],
       "identity": null,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Aurora usa el micrófono para las llamadas de voz."
       }
     },
-    "win": { "target": ["nsis"] },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
