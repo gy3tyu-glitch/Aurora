@@ -61,8 +61,12 @@ body {
   font-family: "DM Sans", sans-serif;
 }
 
-button, textarea, select {
+button, textarea, select, input {
   font: inherit;
+}
+
+.hidden {
+  display: none !important;
 }
 
 .app {
@@ -260,6 +264,16 @@ header {
   color: var(--muted);
 }
 
+.status.speaking {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.status.listening {
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .spacer {
   flex: 1;
 }
@@ -293,6 +307,15 @@ header {
 .icon-btn.active {
   background: var(--user);
   font-weight: 600;
+}
+
+.account-email {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .content {
@@ -459,6 +482,20 @@ h1 {
   color: var(--danger);
 }
 
+.msg-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.msg-att-tag {
+  font-size: 11px;
+  background: rgba(127, 127, 150, 0.14);
+  padding: 3px 8px;
+  border-radius: 7px;
+}
+
 .bubble p {
   margin: 0 0 10px;
 }
@@ -588,6 +625,8 @@ textarea {
   font-size: 16px;
   cursor: pointer;
   flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
 }
 
 .tool-btn:hover,
@@ -599,6 +638,7 @@ textarea {
   background: var(--danger);
   border-color: var(--danger);
   color: #fff;
+  animation: pulse 1.2s infinite ease-in-out;
 }
 
 .send {
@@ -673,12 +713,19 @@ textarea {
 }
 
 .auth-screen {
-  min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
   background: radial-gradient(circle at 15% 10%, #c9eee8 0, transparent 32%), var(--bg);
 }
 .auth-card {
-  width: min(420px, 100%); background: var(--panel); border: 1px solid var(--line);
-  border-radius: 22px; padding: 30px; box-shadow: 0 18px 60px rgba(30, 25, 50, .12);
+  width: min(420px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 30px;
+  box-shadow: 0 18px 60px rgba(30, 25, 50, .12);
 }
 .auth-brand { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
 .auth-card h1 { font-size:27px; margin:0 0 7px; }
@@ -695,4 +742,671 @@ textarea {
 .oauth-divider { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:11px; margin:15px 0 3px; }
 .oauth-divider:before,.oauth-divider:after { content:""; height:1px; background:var(--line); flex:1; }
 .auth-submit { width:100%; border:0; border-radius:11px; padding:13px; margin-top:18px; background:var(--accent); color:white; font-weight:700; cursor:pointer; }
-.auth-error { min-height:18px; color:var(--danger
+.auth-error { min-height:18px; color:var(--danger); font-size:12.5px; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<div id="authScreen" class="auth-screen hidden">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="orb"></div>
+      <div>
+        <div class="brand-name">Aurora</div>
+        <div class="brand-sub">Beta 1.0.2 • Tu espacio de ideas</div>
+      </div>
+    </div>
+    <h1 id="authHeading">Inicia sesión</h1>
+    <p class="auth-copy">Accede a tus conversaciones, análisis de archivos y asistente de voz.</p>
+    <div class="auth-tabs">
+      <button type="button" id="tabLogin" class="active">Entrar</button>
+      <button type="button" id="tabRegister">Crear cuenta</button>
+    </div>
+    <form id="authForm">
+      <div id="nameGroup" class="hidden">
+        <label class="auth-field" for="authName">Nombre</label>
+        <input class="auth-input" id="authName" type="text" placeholder="Tu nombre">
+      </div>
+      <label class="auth-field" for="authEmail">Correo electrónico</label>
+      <input class="auth-input" id="authEmail" type="email" required placeholder="tu@correo.com">
+      <label class="auth-field" for="authPassword">Contraseña</label>
+      <input class="auth-input" id="authPassword" type="password" required minlength="6" placeholder="Mínimo 6 caracteres">
+      <button class="auth-submit" id="authSubmit" type="submit">Continuar</button>
+      <div class="auth-error" id="authError"></div>
+    </form>
+  </div>
+</div>
+
+<div id="appScreen" class="app hidden">
+  <div id="backdrop" class="backdrop"></div>
+  <aside id="sidebar" class="sidebar">
+    <div class="brand">
+      <div class="orb"></div>
+      <div>
+        <div class="brand-name">Aurora</div>
+        <div class="brand-sub">Beta 1.0.2 • Tu espacio de ideas</div>
+      </div>
+    </div>
+    <button type="button" id="newChatBtn" class="new-chat">+ Nueva conversación</button>
+    <div class="history-title">Historial</div>
+    <div id="historyList" class="history"></div>
+    <div class="side-bottom">
+      <button type="button" id="themeBtn">🌓 Cambiar apariencia</button>
+      <button type="button" id="clearHistoryBtn">🗑️ Borrar todo el historial</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header>
+      <button type="button" id="menuBtn" class="icon-btn menu-btn" aria-label="Menú">☰</button>
+      <div>
+        <div class="header-title">Aurora</div>
+        <div id="statusText" class="status">Lista para conversar</div>
+      </div>
+      <div class="spacer"></div>
+      <button type="button" id="voiceToggleBtn" class="icon-btn active" title="Activar o desactivar respuesta por voz">🔊 Voz: ON</button>
+      <select id="modeSelect" class="mode-select" title="Estilo de respuesta">
+        <option value="balanced">Modo: Equilibrada</option>
+        <option value="creative">Modo: Creativa</option>
+        <option value="precise">Modo: Precisa</option>
+      </select>
+      <span id="accountEmail" class="account-email"></span>
+      <button type="button" id="logoutBtn" class="icon-btn">Salir</button>
+    </header>
+
+    <div id="contentScroll" class="content">
+      <div id="chatContainer" class="chat"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer-box">
+        <div id="attachmentsPreview" class="attachments-list hidden"></div>
+        <div class="composer">
+          <input type="file" id="fileInput" class="hidden" multiple accept="image/*,video/*,.pdf,.txt,.csv,.docx,.xlsx,.xls,.pptx">
+          <button type="button" id="attachBtn" class="tool-btn" title="Adjuntar imagen, video, PDF u Office">📎</button>
+          <button type="button" id="micBtn" class="tool-btn" title="Hablar por micrófono">🎤</button>
+          <button type="button" id="stopVoiceBtn" class="tool-btn" title="Silenciar o detener voz">🔇</button>
+          <textarea id="promptInput" rows="1" placeholder="Escribe un mensaje a Aurora o adjunta un archivo..."></textarea>
+          <button type="button" id="sendBtn" class="send" title="Enviar mensaje">➤</button>
+        </div>
+      </div>
+      <div class="note">Aurora Beta 1.0.2 utiliza Gemini • Visión, archivos y voz en español</div>
+    </div>
+  </main>
+</div>
+
+<script>
+const state = {
+  user: null,
+  authMode: 'login',
+  conversations: [],
+  activeId: null,
+  sending: false,
+  abortController: null,
+  pendingFiles: [],
+  voiceEnabled: localStorage.getItem('aurora_voice') !== 'off',
+  listening: false,
+  speaking: false,
+  recognition: null,
+  spanishVoice: null
+};
+
+const $ = (id) => document.getElementById(id);
+
+function setStatus(text, type = '') {
+  const el = $('statusText');
+  el.textContent = text;
+  el.className = 'status' + (type ? ' ' + type : '');
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('aurora_theme') || 'light';
+  document.documentElement.setAttribute('data-theme', saved);
+}
+
+$('themeBtn').addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('aurora_theme', next);
+});
+
+// --- AURORA VOICE (TTS + STT) ---
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  const voices = window.speechSynthesis.getVoices();
+  const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
+  const femaleHints = ['paulina', 'monica', 'mónica', 'elena', 'lucia', 'lucía', 'laura', 'sofia', 'sofía', 'helena', 'sabina', 'google español', 'female', 'mujer'];
+  state.spanishVoice =
+    esVoices.find(v => femaleHints.some(h => v.name.toLowerCase().includes(h))) ||
+    esVoices[0] ||
+    null;
+}
+
+if ('speechSynthesis' in window) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function stopSpeaking() {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  state.speaking = false;
+  if (!state.listening && !state.sending) {
+    setStatus('Lista para conversar');
+  }
+}
+
+function speakText(text) {
+  if (!state.voiceEnabled || !('speechSynthesis' in window) || !text) return;
+  stopSpeaking();
+  const clean = text
+    .replace(/```[\s\S]*?```/g, ' bloque de código ')
+    .replace(/[*#_`~>-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return;
+
+  const utter = new SpeechSynthesisUtterance(clean);
+  utter.lang = 'es-ES';
+  if (state.spanishVoice) utter.voice = state.spanishVoice;
+  utter.rate = 1.03;
+  utter.pitch = 1.08;
+
+  utter.onstart = () => {
+    state.speaking = true;
+    setStatus('Aurora hablando...', 'speaking');
+  };
+  utter.onend = () => {
+    state.speaking = false;
+    if (!state.listening && !state.sending) setStatus('Lista para conversar');
+  };
+  utter.onerror = () => {
+    state.speaking = false;
+    if (!state.listening && !state.sending) setStatus('Lista para conversar');
+  };
+
+  window.speechSynthesis.speak(utter);
+}
+
+function updateVoiceToggleUI() {
+  const btn = $('voiceToggleBtn');
+  btn.textContent = state.voiceEnabled ? '🔊 Voz: ON' : '🔇 Voz: OFF';
+  btn.classList.toggle('active', state.voiceEnabled);
+}
+
+$('voiceToggleBtn').addEventListener('click', () => {
+  state.voiceEnabled = !state.voiceEnabled;
+  localStorage.setItem('aurora_voice', state.voiceEnabled ? 'on' : 'off');
+  if (!state.voiceEnabled) stopSpeaking();
+  updateVoiceToggleUI();
+});
+
+$('stopVoiceBtn').addEventListener('click', () => {
+  stopSpeaking();
+  if (state.listening && state.recognition) {
+    state.recognition.stop();
+  }
+});
+
+function setupSpeechRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  const rec = new SR();
+  rec.lang = 'es-ES';
+  rec.interimResults = true;
+  rec.continuous = false;
+
+  rec.onstart = () => {
+    stopSpeaking();
+    state.listening = true;
+    $('micBtn').classList.add('listening');
+    setStatus('Escuchando tu voz...', 'listening');
+  };
+
+  rec.onresult = (event) => {
+    let transcript = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+    }
+    $('promptInput').value = transcript;
+    autoResizeTextarea();
+  };
+
+  rec.onend = () => {
+    state.listening = false;
+    $('micBtn').classList.remove('listening');
+    setStatus('Lista para conversar');
+    if ($('promptInput').value.trim()) {
+      sendMessage();
+    }
+  };
+
+  rec.onerror = () => {
+    state.listening = false;
+    $('micBtn').classList.remove('listening');
+    setStatus('No se pudo activar el micrófono');
+  };
+
+  state.recognition = rec;
+}
+
+$('micBtn').addEventListener('click', () => {
+  stopSpeaking();
+  if (!state.recognition) {
+    alert('Tu navegador no soporta reconocimiento de voz.');
+    return;
+  }
+  if (state.listening) {
+    state.recognition.stop();
+  } else {
+    state.recognition.start();
+  }
+});
+
+// --- ADJUNTOS / VISIÓN Y ARCHIVOS ---
+$('attachBtn').addEventListener('click', () => $('fileInput').click());
+
+$('fileInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const file of files) {
+    if (file.size > 20 * 1024 * 1024) {
+      alert(`El archivo "${file.name}" supera el límite de 20 MB.`);
+      continue;
+    }
+    const base64 = await fileToBase64(file);
+    state.pendingFiles.push({
+      name: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      size: file.size,
+      data: base64
+    });
+  }
+  e.target.value = '';
+  renderAttachmentsPreview();
+});
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      resolve(res.includes(',') ? res.split(',')[1] : res);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderAttachmentsPreview() {
+  const box = $('attachmentsPreview');
+  if (!state.pendingFiles.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = state.pendingFiles.map((f, idx) => `
+    <span class="attachment-chip">
+      <span>📄 ${escapeHtml(f.name)}</span>
+      <button type="button" class="attachment-remove" data-idx="${idx}" title="Quitar">✕</button>
+    </span>
+  `).join('');
+
+  box.querySelectorAll('.attachment-remove').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.pendingFiles.splice(Number(btn.dataset.idx), 1);
+      renderAttachmentsPreview();
+    });
+  });
+}
+
+// --- AUTENTICACIÓN ---
+function setAuthTab(mode) {
+  state.authMode = mode;
+  $('tabLogin').classList.toggle('active', mode === 'login');
+  $('tabRegister').classList.toggle('active', mode === 'register');
+  $('nameGroup').classList.toggle('hidden', mode === 'login');
+  $('authHeading').textContent = mode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta';
+  $('authError').textContent = '';
+}
+
+$('tabLogin').addEventListener('click', () => setAuthTab('login'));
+$('tabRegister').addEventListener('click', () => setAuthTab('register'));
+
+$('authForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('authError').textContent = '';
+  const endpoint = state.authMode === 'login' ? '/api/login' : '/api/register';
+  const payload = {
+    name: $('authName').value.trim(),
+    email: $('authEmail').value.trim(),
+    password: $('authPassword').value
+  };
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error de autenticación');
+    await bootstrapApp(data.user);
+  } catch (err) {
+    $('authError').textContent = err.message;
+  }
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+  stopSpeaking();
+  await fetch('/api/logout', { method: 'POST' });
+  state.user = null;
+  $('appScreen').classList.add('hidden');
+  $('authScreen').classList.remove('hidden');
+});
+
+// --- CONVERSACIONES Y CHAT ---
+async function checkSession() {
+  try {
+    const res = await fetch('/api/me');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.user) {
+        await bootstrapApp(data.user);
+        return;
+      }
+    }
+  } catch (_) {}
+  $('authScreen').classList.remove('hidden');
+}
+
+async function bootstrapApp(user) {
+  state.user = user;
+  $('accountEmail').textContent = user.email || user.name || '';
+  $('authScreen').classList.add('hidden');
+  $('appScreen').classList.remove('hidden');
+  await loadConversations();
+}
+
+async function loadConversations() {
+  try {
+    const res = await fetch('/api/conversations');
+    if (res.ok) {
+      const data = await res.json();
+      state.conversations = Array.isArray(data) ? data : (data.conversations || []);
+    }
+  } catch (_) {
+    state.conversations = [];
+  }
+  if (state.conversations.length && !state.activeId) {
+    state.activeId = state.conversations[0].id;
+  }
+  renderHistory();
+  renderChat();
+}
+
+function getActiveConversation() {
+  return state.conversations.find(c => c.id === state.activeId) || null;
+}
+
+$('newChatBtn').addEventListener('click', () => {
+  stopSpeaking();
+  state.activeId = null;
+  renderHistory();
+  renderChat();
+  closeMobileSidebar();
+});
+
+$('clearHistoryBtn').addEventListener('click', async () => {
+  if (!confirm('¿Seguro que deseas borrar todo tu historial?')) return;
+  stopSpeaking();
+  await fetch('/api/conversations', { method: 'DELETE' });
+  state.conversations = [];
+  state.activeId = null;
+  renderHistory();
+  renderChat();
+});
+
+function renderHistory() {
+  const list = $('historyList');
+  list.innerHTML = state.conversations.map(c => `
+    <div class="history-item ${c.id === state.activeId ? 'active' : ''}">
+      <button type="button" class="history-select" data-id="${c.id}">${escapeHtml(c.title || 'Conversación')}</button>
+      <button type="button" class="history-del" data-del="${c.id}" title="Eliminar">✕</button>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('.history-select').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      stopSpeaking();
+      state.activeId = btn.dataset.id;
+      const conv = getActiveConversation();
+      if (conv && !conv.messages) {
+        const res = await fetch(`/api/conversations/${encodeURIComponent(state.activeId)}`);
+        if (res.ok) {
+          const full = await res.json();
+          conv.messages = full.messages || [];
+        }
+      }
+      renderHistory();
+      renderChat();
+      closeMobileSidebar();
+    });
+  });
+
+  list.querySelectorAll('.history-del').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.del;
+      await fetch(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      state.conversations = state.conversations.filter(c => c.id !== id);
+      if (state.activeId === id) state.activeId = state.conversations[0]?.id || null;
+      renderHistory();
+      renderChat();
+    });
+  });
+}
+
+function renderChat() {
+  const container = $('chatContainer');
+  const conv = getActiveConversation();
+  const messages = conv?.messages || [];
+
+  if (!messages.length) {
+    container.innerHTML = `
+      <div class="welcome">
+        <div class="orb"></div>
+        <h1>Hola, soy Aurora</h1>
+        <p>Pregúntame lo que quieras, háblame por micrófono o adjunta imágenes, videos, PDFs y documentos de Office.</p>
+        <div class="suggestions">
+          <button type="button" class="suggestion" data-prompt="Explícame cómo funcionan los agujeros negros">Explícame cómo funcionan los agujeros negros</button>
+          <button type="button" class="suggestion" data-prompt="Dame 5 ideas creativas para una app web">Dame 5 ideas creativas para una app web</button>
+          <button type="button" class="suggestion" data-prompt="Ayúdame a redactar un correo profesional">Ayúdame a redactar un correo profesional</button>
+          <button type="button" class="suggestion" data-prompt="Enséñame un truco útil de JavaScript">Enséñame un truco útil de JavaScript</button>
+        </div>
+      </div>
+    `;
+    container.querySelectorAll('.suggestion').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $('promptInput').value = btn.dataset.prompt;
+        sendMessage();
+      });
+    });
+    return;
+  }
+
+  container.innerHTML = messages.map((m, idx) => {
+    const isUser = m.role === 'user';
+    const attHtml = (m.attachments && m.attachments.length)
+      ? `<div class="msg-attachments">${m.attachments.map(a => `<span class="msg-att-tag">📎 ${escapeHtml(a.name)}</span>`).join('')}</div>`
+      : '';
+    return `
+      <div class="message ${isUser ? 'user' : 'assistant'}">
+        <div class="avatar">${isUser ? 'Tú' : '✦'}</div>
+        <div class="bubble-wrap">
+          <div class="bubble">${attHtml}${isUser ? escapeHtml(m.content) : formatMarkdown(m.content)}</div>
+          ${!isUser ? `
+            <div class="msg-actions">
+              <button type="button" class="action-chip" data-speak="${idx}">🔊 Escuchar</button>
+              <button type="button" class="action-chip" data-copy="${idx}">📋 Copiar</button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('[data-speak]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const msg = messages[Number(btn.dataset.speak)];
+      if (msg) speakText(msg.content);
+    });
+  });
+
+  container.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const msg = messages[Number(btn.dataset.copy)];
+      if (msg) navigator.clipboard.writeText(msg.content);
+    });
+  });
+
+  const scroller = $('contentScroll');
+  scroller.scrollTop = scroller.scrollHeight;
+}
+
+async function sendMessage() {
+  if (state.sending) {
+    if (state.abortController) state.abortController.abort();
+    return;
+  }
+
+  stopSpeaking();
+  const text = $('promptInput').value.trim();
+  const attachments = [...state.pendingFiles];
+  if (!text && !attachments.length) return;
+
+  let conv = getActiveConversation();
+  if (!conv) {
+    conv = {
+      id: 'local-' + Date.now(),
+      title: (text || attachments[0]?.name || 'Nueva consulta').slice(0, 42),
+      messages: []
+    };
+    state.conversations.unshift(conv);
+    state.activeId = conv.id;
+  }
+  if (!conv.messages) conv.messages = [];
+
+  conv.messages.push({
+    role: 'user',
+    content: text || '(Archivo adjunto)',
+    attachments: attachments.map(a => ({ name: a.name, mimeType: a.mimeType }))
+  });
+
+  $('promptInput').value = '';
+  autoResizeTextarea();
+  state.pendingFiles = [];
+  renderAttachmentsPreview();
+  renderHistory();
+  renderChat();
+
+  state.sending = true;
+  state.abortController = new AbortController();
+  $('sendBtn').textContent = '■';
+  $('sendBtn').classList.add('stop');
+  setStatus('Aurora está pensando...');
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: state.abortController.signal,
+      body: JSON.stringify({
+        conversationId: String(conv.id).startsWith('local-') ? null : conv.id,
+        message: text,
+        mode: $('modeSelect').value,
+        attachments
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error al obtener respuesta');
+
+    if (data.conversationId) {
+      conv.id = data.conversationId;
+      state.activeId = data.conversationId;
+    }
+    const reply = data.reply || data.text || '';
+    conv.messages.push({ role: 'assistant', content: reply });
+    renderHistory();
+    renderChat();
+    speakText(reply);
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      conv.messages.push({ role: 'assistant', content: '⚠️ ' + err.message });
+      renderChat();
+    }
+  } finally {
+    state.sending = false;
+    state.abortController = null;
+    $('sendBtn').textContent = '➤';
+    $('sendBtn').classList.remove('stop');
+    if (!state.speaking && !state.listening) {
+      setStatus('Lista para conversar');
+    }
+  }
+}
+
+$('sendBtn').addEventListener('click', sendMessage);
+
+$('promptInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+function autoResizeTextarea() {
+  const ta = $('promptInput');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+}
+$('promptInput').addEventListener('input', autoResizeTextarea);
+
+// --- MENÚ MÓVIL Y UTILIDADES ---
+function closeMobileSidebar() {
+  $('sidebar').classList.remove('open');
+  $('backdrop').classList.remove('show');
+}
+$('menuBtn').addEventListener('click', () => {
+  $('sidebar').classList.add('open');
+  $('backdrop').classList.add('show');
+});
+$('backdrop').addEventListener('click', closeMobileSidebar);
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatMarkdown(text) {
+  let html = escapeHtml(text);
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) =>
+    `<div class="code-block"><div class="code-head"><span>${lang || 'código'}</span></div><pre>${code}</pre></div>`
+  );
+  html = html.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  return html.split('\n\n').map(p => p.startsWith('<div class="code-block">') ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+}
+
+initTheme();
+updateVoiceToggleUI();
+setupSpeechRecognition();
+checkSession();
+</script>
+</body>
+</html>
