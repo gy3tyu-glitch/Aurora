@@ -60,10 +60,9 @@ button{cursor:pointer}
 .oauth-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface);font-weight:600;transition:border-color .2s}
 .oauth-btn:hover:not(:disabled){border-color:var(--accent)}
 .oauth-btn:disabled{opacity:.5;cursor:not-allowed}
-.google-wrap{position:relative;height:46px}
-.google-wrap .oauth-btn{height:46px;pointer-events:none}
-.google-wrap:hover .oauth-btn:not(:disabled){border-color:var(--accent)}
-#googleButton{position:absolute;top:0;left:0;width:100%;height:40px;opacity:.01;overflow:hidden;transform:scaleY(1.15);transform-origin:top left;z-index:2}
+.google-wrap{display:flex;justify-content:center;width:100%}
+#googleFake{display:none}
+#googleButton{width:100%;display:flex;justify-content:center}
 .guest-btn{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
 .oauth-divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:18px 0 2px}
 .oauth-divider::before,.oauth-divider::after{content:"";height:1px;background:var(--line);flex:1}
@@ -745,9 +744,7 @@ async function initializeSocialLogin() {
         google.accounts.id.renderButton($("googleButton"), { theme: "outline", size: "large", shape: "rectangular", text: "continue_with", width: Math.min(400, Math.max(200, Math.round($("googleWrap").offsetWidth))), logo_alignment: "left" });
       }
     } else {
-      $("googleFake").disabled = true;
-      $("googleFake").lastChild.textContent = " Google · falta configurar";
-      $("googleButton").hidden = true;
+      $("googleButton").innerHTML = '<button class="oauth-btn" type="button" disabled>Continuar con Google · falta configurar</button>';
     }
     if (!config.appleClientId || !config.appleRedirectURI) {
       $("appleSignIn").disabled = true;
