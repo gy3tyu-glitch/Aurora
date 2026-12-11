@@ -1011,4 +1011,2533 @@ function setStatus(text, type = '') {
 
 function initTheme() {
   const saved = localStorage.getItem('aurora_theme') || 'light';
-  document.d
+  document.documentElement.setAttribute('data-theme', saved);
+}
+
+$('themeBtn').addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('aurora_theme', next);
+});
+
+// --- AURORA VOICE (TTS + STT) ---
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  const voices = window.speechSynthesis.getVoices();
+  const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
+  if (!esVoices.length) {
+    state.spanishVoice = null;
+    return;
+  }
+
+  const femaleHints = ['paulina', 'monica', 'mónica', 'elena', 'lucia', 'lucía', 'laura', 'sofia', 'sofía', 'helena', 'sabina', 'female', 'mujer'];
+  const naturalHints = ['natural', 'neural', 'premium', 'enhanced', 'online', 'google español'];
+
+  const scoreVoice = (v) => {
+    const name = (v.name || '').toLowerCase();
+    let score = 0;
+    if (name.includes('es-us') || name.includes('es-mx') || name.includes('es-419') || (v.lang || '').toLowerCase().includes('mx') || (v.lang || '').toLowerCase().includes('us') || (v.lang || '').toLowerCase().includes('ec')) {
+      score += 3;
+    }
+    if (femaleHints.some(h => name.includes(h))) score += 5;
+    if (naturalHints.some(h => name.includes(h))) score += 4;
+    if (v.localService) score += 1;
+    return score;
+  };
+
+  state.spanishVoice = [...esVoices].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0] || esVoices[0];
+}
+
+if ('speechSynthesis' in window) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function stopSpeaking() {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  state.speaking = false;
+  if (!state.listening && !state.sending) {
+    setStatus('Lista para conversar');
+  }
+}
+
+function prepareSpeechChunks(text) {
+  const cleaned = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' Te dejé el código en pantalla. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/^\s*[-*•]+\s+/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '')
+    .replace(/[*#_~]/g, '')
+    .replace(/\s*\n+\s*/g, '. ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!cleaned) return [];
+  const rawSentences = cleaned.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) || [cleaned];
+  const chunks = [];
+
+  for (const sentence of rawSentences) {
+    const s = sentence.trim();
+    if (!s) continue;
+    if (s.length <= 180) {
+      chunks.push(s);
+    } else {
+      const parts = s.split(/,\s+/);
+      let buf = '';
+      for (const part of parts) {
+        if ((buf + ', ' + part).trim().length <= 180) {
+          buf = buf ? `${buf}, ${part}` : part;
+        } else {
+          if (buf) chunks.push(buf);
+          buf = part;
+        }
+      }
+      if (buf) chunks.push(buf);
+    }
+  }
+  return chunks;
+}
+
+function speakText(text) {
+  if (!state.voiceEnabled || !('speechSynthesis' in window) || !text) return;
+  stopSpeaking();
+  if (!state.spanishVoice) loadVoices();
+
+  const chunks = prepareSpeechChunks(text);
+  if (!chunks.length) return;
+
+  state.speaking = true;
+  setStatus('Aurora hablando...', 'speaking');
+
+  let index = 0;
+  const speakNext = () => {
+    if (!state.voiceEnabled || index >= chunks.length) {
+      state.speaking = false;
+      if (!state.listening && !state.sending) setStatus('Lista para conversar');
+      return;
+    }
+
+    const utter = new SpeechSynthesisUtterance(chunks[index++]);
+    utter.lang = state.spanishVoice?.lang || 'es-ES';
+    if (state.spanishVoice) utter.voice = state.spanishVoice;
+    utter.rate = 0.98;
+    utter.pitch = 1.03;
+
+    utter.onend = () => {
+      if (state.speaking) speakNext();
+    };
+    utter.onerror = () => {
+      state.speaking = false;
+      if (!state.listening && !state.sending) setStatus('Lista para conversar');
+    };
+
+    window.speechSynthesis.speak(utter);
+  };
+
+  speakNext();
+}
+
+function updateVoiceToggleUI() {
+  const btn = $('voiceToggleBtn');
+  btn.textContent = state.voiceEnabled ? '🔊 Voz: ON' : '🔇 Voz: OFF';
+  btn.classList.toggle('active', state.voiceEnabled);
+}
+
+$('voiceToggleBtn').addEventListener('click', () => {
+  state.voiceEnabled = !state.voiceEnabled;
+  localStorage.setItem('aurora_voice', state.voiceEnabled ? 'on' : 'off');
+  if (!state.voiceEnabled) stopSpeaking();
+  updateVoiceToggleUI();
+});
+
+$('stopVoiceBtn').addEventListener('click', () => {
+  stopSpeaking();
+  if (state.listening && state.recognition) {
+    state.recognition.stop();
+  }
+});
+
+function setupSpeechRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  const rec = new SR();
+  rec.lang = 'es-ES';
+  rec.interimResults = true;
+  rec.continuous = false;
+
+  rec.onstart = () => {
+    stopSpeaking();
+    state.listening = true;
+    $('micBtn').classList.add('listening');
+    setStatus('Escuchando tu voz...', 'listening');
+  };
+
+  rec.onresult = (event) => {
+    let transcript = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+    }
+    $('promptInput').value = transcript;
+    autoResizeTextarea();
+  };
+
+  rec.onend = () => {
+    state.listening = false;
+    $('micBtn').classList.remove('listening');
+    setStatus('Lista para conversar');
+    if ($('promptInput').value.trim()) {
+      sendMessage();
+    }
+  };
+
+  rec.onerror = () => {
+    state.listening = false;
+    $('micBtn').classList.remove('listening');
+    setStatus('No se pudo activar el micrófono');
+  };
+
+  state.recognition = rec;
+}
+
+$('micBtn').addEventListener('click', () => {
+  stopSpeaking();
+  if (!state.recognition) {
+    alert('Tu navegador no soporta reconocimiento de voz.');
+    return;
+  }
+  if (state.listening) {
+    state.recognition.stop();
+  } else {
+    state.recognition.start();
+  }
+});
+
+// --- ADJUNTOS / VISIÓN Y ARCHIVOS ---
+$('attachBtn').addEventListener('click', () => $('fileInput').click());
+
+$('fileInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const file of files) {
+    if (state.pendingFiles.length >= 5) {
+      alert('Puedes adjuntar hasta 5 archivos por mensaje.');
+      break;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      alert(`El archivo "${file.name}" supera el límite de 12 MB.`);
+      continue;
+    }
+    const base64 = await fileToBase64(file);
+    state.pendingFiles.push({
+      name: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      size: file.size,
+      data: base64
+    });
+  }
+  e.target.value = '';
+  renderAttachmentsPreview();
+});
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      resolve(res.includes(',') ? res.split(',')[1] : res);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderAttachmentsPreview() {
+  const box = $('attachmentsPreview');
+  if (!state.pendingFiles.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = state.pendingFiles.map((f, idx) => `
+    <span class="attachment-chip">
+      <span>📄 ${escapeHtml(f.name)}</span>
+      <button type="button" class="attachment-remove" data-idx="${idx}" title="Quitar">✕</button>
+    </span>
+  `).join('');
+
+  box.querySelectorAll('.attachment-remove').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.pendingFiles.splice(Number(btn.dataset.idx), 1);
+      renderAttachmentsPreview();
+    });
+  });
+}
+
+// --- AUTENTICACIÓN, INVITADO Y GOOGLE SIGN-IN ---
+async function parseJsonResponse(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Respuesta inesperada del servidor (HTTP ${res.status}). Verifica que la carpeta del repositorio se llame "public".`);
+  }
+}
+
+function loadGoogleScript() {
+  return new Promise((resolve, reject) => {
+    if (window.google?.accounts?.id) return resolve();
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve());
+      existing.addEventListener('error', () => reject(new Error('No se pudo cargar Google Identity Services.')));
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.defer = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('No se pudo cargar Google Identity Services.'));
+    document.head.appendChild(s);
+  });
+}
+
+async function initGoogleSignIn() {
+  const hint = $('googleHint');
+  const container = $('googleBtnContainer');
+  if (!container) return;
+  try {
+    const res = await fetch('/api/auth/providers');
+    if (!res.ok) return;
+    const data = await parseJsonResponse(res);
+    if (!data.googleClientId) {
+      if (hint) hint.textContent = 'Configura GOOGLE_CLIENT_ID en Render para activar el acceso con Google.';
+      return;
+    }
+    await loadGoogleScript();
+    window.google.accounts.id.initialize({
+      client_id: data.googleClientId,
+      callback: async (response) => {
+        $('authError').textContent = '';
+        try {
+          const authRes = await fetch('/api/auth/google', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ credential: response.credential })
+          });
+          const authData = await parseJsonResponse(authRes);
+          if (!authRes.ok) throw new Error(authData.error || 'Error al entrar con Google');
+          await bootstrapApp(authData.user, false);
+        } catch (err) {
+          $('authError').textContent = err.message;
+        }
+      }
+    });
+    window.google.accounts.id.renderButton(container, {
+      theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'filled_black' : 'outline',
+      size: 'large',
+      width: 340,
+      text: 'continue_with'
+    });
+  } catch (err) {
+    if (hint) hint.textContent = err.message;
+  }
+}
+
+function setAuthTab(mode) {
+  state.authMode = mode;
+  $('tabLogin').classList.toggle('active', mode === 'login');
+  $('tabRegister').classList.toggle('active', mode === 'register');
+  $('nameGroup').classList.toggle('hidden', mode === 'login');
+  $('authHeading').textContent = mode === 'login' ? 'Te damos la bienvenida' : 'Crea tu cuenta';
+  $('authError').textContent = '';
+}
+
+$('tabLogin').addEventListener('click', () => setAuthTab('login'));
+$('tabRegister').addEventListener('click', () => setAuthTab('register'));
+
+$('authForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('authError').textContent = '';
+  const endpoint = state.authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+  const payload = {
+    name: $('authName').value.trim(),
+    email: $('authEmail').value.trim(),
+    password: $('authPassword').value
+  };
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || 'Error de autenticación');
+    await bootstrapApp(data.user, false);
+  } catch (err) {
+    $('authError').textContent = err.message;
+  }
+});
+
+$('guestLoginBtn').addEventListener('click', async () => {
+  $('authError').textContent = '';
+  try {
+    const res = await fetch('/api/auth/guest', { method: 'POST' });
+    if (res.ok) {
+      const data = await parseJsonResponse(res);
+      if (data.user) {
+        await bootstrapApp(data.user, false);
+        return;
+      }
+    }
+  } catch (_) {}
+
+  await bootstrapApp({ id: 'guest', name: 'Invitado', email: 'Modo Invitado', role: 'guest' }, true);
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+  stopSpeaking();
+  if (!state.isGuest) {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  }
+  state.user = null;
+  state.isGuest = false;
+  state.conversations = [];
+  state.activeId = null;
+  $('appScreen').classList.add('hidden');
+  $('authScreen').classList.remove('hidden');
+});
+
+// --- CONVERSACIONES Y CHAT ---
+async function checkSession() {
+  try {
+    const res = await fetch('/api/auth/me');
+    if (res.ok) {
+      const data = await parseJsonResponse(res);
+      if (data.authenticated && data.user) {
+        await bootstrapApp(data.user, false);
+        return;
+      }
+    }
+  } catch (_) {}
+  $('authScreen').classList.remove('hidden');
+}
+
+async function bootstrapApp(user, isGuest = false) {
+  state.user = user;
+  state.isGuest = isGuest;
+  $('accountBadge').textContent = isGuest ? '👤 Invitado' : (user.email || user.name || 'Cuenta');
+  $('authScreen').classList.add('hidden');
+  $('appScreen').classList.remove('hidden');
+  await loadConversations();
+}
+
+async function loadConversations() {
+  if (state.isGuest) {
+    state.conversations = [];
+    state.activeId = null;
+    renderHistory();
+    renderChat();
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/conversations');
+    if (res.ok) {
+      const data = await parseJsonResponse(res);
+      state.conversations = Array.isArray(data) ? data : (data.conversations || []);
+    }
+  } catch (_) {
+    state.conversations = [];
+  }
+  if (state.conversations.length && !state.activeId) {
+    state.activeId = state.conversations[0].id;
+    await fetchConversationMessages(state.activeId);
+  }
+  renderHistory();
+  renderChat();
+}
+
+async function fetchConversationMessages(id) {
+  const conv = state.conversations.find(c => c.id === id);
+  if (!conv || conv.messages || state.isGuest) return;
+  try {
+    const res = await fetch(`/api/conversations/${encodeURIComponent(id)}`);
+    if (res.ok) {
+      const full = await parseJsonResponse(res);
+      conv.messages = full.messages || [];
+    }
+  } catch (_) {}
+}
+
+function getActiveConversation() {
+  return state.conversations.find(c => c.id === state.activeId) || null;
+}
+
+$('newChatBtn').addEventListener('click', () => {
+  stopSpeaking();
+  state.activeId = null;
+  renderHistory();
+  renderChat();
+  closeMobileSidebar();
+});
+
+$('clearHistoryBtn').addEventListener('click', async () => {
+  if (!state.conversations.length) return;
+  if (!confirm('¿Seguro que deseas borrar todo tu historial?')) return;
+  stopSpeaking();
+  if (!state.isGuest) {
+    await Promise.all(
+      state.conversations
+        .filter(c => !String(c.id).startsWith('local-'))
+        .map(c => fetch(`/api/conversations/${encodeURIComponent(c.id)}`, { method: 'DELETE' }))
+    );
+  }
+  state.conversations = [];
+  state.activeId = null;
+  renderHistory();
+  renderChat();
+});
+
+function renderHistory() {
+  const list = $('historyList');
+  if (!state.conversations.length) {
+    list.innerHTML = `<div style="padding:8px 10px;font-size:12.5px;color:var(--muted);">${state.isGuest ? 'En modo invitado el historial es temporal en esta sesión.' : 'Aún no tienes conversaciones guardadas.'}</div>`;
+    return;
+  }
+
+  list.innerHTML = state.conversations.map(c => `
+    <div class="history-item ${c.id === state.activeId ? 'active' : ''}">
+      <button type="button" class="history-select" data-id="${c.id}">${escapeHtml(c.title || 'Conversación')}</button>
+      <button type="button" class="history-del" data-del="${c.id}" title="Eliminar">✕</button>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('.history-select').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      stopSpeaking();
+      state.activeId = btn.dataset.id;
+      await fetchConversationMessages(state.activeId);
+      renderHistory();
+      renderChat();
+      closeMobileSidebar();
+    });
+  });
+
+  list.querySelectorAll('.history-del').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.del;
+      if (!state.isGuest && !String(id).startsWith('local-')) {
+        await fetch(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      }
+      state.conversations = state.conversations.filter(c => c.id !== id);
+      if (state.activeId === id) {
+        state.activeId = state.conversations[0]?.id || null;
+        if (state.activeId) await fetchConversationMessages(state.activeId);
+      }
+      renderHistory();
+      renderChat();
+    });
+  });
+}
+
+function renderChat() {
+  const container = $('chatContainer');
+  const conv = getActiveConversation();
+  const messages = conv?.messages || [];
+
+  if (!messages.length) {
+    container.innerHTML = `
+      <div class="welcome">
+        <div class="orb"></div>
+        <h1>Hola, soy Aurora</h1>
+        <p>${state.isGuest ? 'Estás en <strong>Modo Invitado</strong>. Pregúntame lo que quieras, háblame por micrófono o analiza archivos en esta sesión.' : 'Pregúntame lo que quieras, háblame por micrófono o adjunta imágenes, videos, PDFs y documentos de Office.'}</p>
+        <div class="suggestions">
+          <button type="button" class="suggestion" data-prompt="¿Quién te creó y cuándo naciste?">¿Quién te creó y cuándo naciste?</button>
+          <button type="button" class="suggestion" data-prompt="Dame 5 ideas creativas para una app web">Dame 5 ideas creativas para una app web</button>
+          <button type="button" class="suggestion" data-prompt="Ayúdame a redactar un correo profesional">Ayúdame a redactar un correo profesional</button>
+          <button type="button" class="suggestion" data-prompt="Explícame cómo funciona una base de datos PostgreSQL">Explícame cómo funciona una base de datos PostgreSQL</button>
+        </div>
+      </div>
+    `;
+    container.querySelectorAll('.suggestion').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $('promptInput').value = btn.dataset.prompt;
+        sendMessage();
+      });
+    });
+    return;
+  }
+
+  container.innerHTML = messages.map((m, idx) => {
+    const isUser = m.role === 'user';
+    const attHtml = (m.attachments && m.attachments.length)
+      ? `<div class="msg-attachments">${m.attachments.map(a => `<span class="msg-att-tag">📎 ${escapeHtml(a.name)}</span>`).join('')}</div>`
+      : '';
+    return `
+      <div class="message ${isUser ? 'user' : 'assistant'}">
+        <div class="avatar">${isUser ? 'Tú' : '✦'}</div>
+        <div class="bubble-wrap">
+          <div class="bubble">${attHtml}${isUser ? escapeHtml(m.content) : formatMarkdown(m.content)}</div>
+          ${!isUser ? `
+            <div class="msg-actions">
+              <button type="button" class="action-chip" data-speak="${idx}">🔊 Escuchar</button>
+              <button type="button" class="action-chip" data-copy="${idx}">📋 Copiar</button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('[data-speak]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const msg = messages[Number(btn.dataset.speak)];
+      if (msg) speakText(msg.content);
+    });
+  });
+
+  container.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const msg = messages[Number(btn.dataset.copy)];
+      if (msg) navigator.clipboard.writeText(msg.content);
+    });
+  });
+
+  const scroller = $('contentScroll');
+  scroller.scrollTop = scroller.scrollHeight;
+}
+
+async function sendMessage() {
+  if (state.sending) {
+    if (state.abortController) state.abortController.abort();
+    return;
+  }
+
+  stopSpeaking();
+  const text = $('promptInput').value.trim();
+  const attachments = [...state.pendingFiles];
+  if (!text && !attachments.length) return;
+
+  let conv = getActiveConversation();
+  if (!conv) {
+    conv = {
+      id: 'local-' + Date.now(),
+      title: (text || attachments[0]?.name || 'Nueva consulta').slice(0, 40),
+      messages: []
+    };
+    state.conversations.unshift(conv);
+    state.activeId = conv.id;
+  }
+  if (!conv.messages) conv.messages = [];
+
+  const userPrompt = text || `Analiza el contenido de ${attachments.map(a => `"${a.name}"`).join(', ')}.`;
+
+  conv.messages.push({
+    role: 'user',
+    content: userPrompt,
+    attachments: attachments.map(a => ({ name: a.name, mimeType: a.mimeType }))
+  });
+
+  $('promptInput').value = '';
+  autoResizeTextarea();
+  state.pendingFiles = [];
+  renderAttachmentsPreview();
+  renderHistory();
+  renderChat();
+
+  state.sending = true;
+  state.abortController = new AbortController();
+  $('sendBtn').textContent = '■';
+  $('sendBtn').classList.add('stop');
+  setStatus('Aurora está pensando...');
+
+  try {
+    const apiMessages = conv.messages.map(m => ({
+      role: m.role,
+      content: m.content
+    }));
+
+    const endpoint = state.isGuest ? '/api/guest/chat' : '/api/chat';
+    let res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: state.abortController.signal,
+      body: JSON.stringify({
+        conversationId: (!state.isGuest && !String(conv.id).startsWith('local-')) ? conv.id : null,
+        messages: apiMessages,
+        mode: $('modeSelect').value,
+        attachments
+      })
+    });
+
+    if (state.isGuest && res.status === 404) {
+      res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: state.abortController.signal,
+        body: JSON.stringify({
+          conversationId: null,
+          messages: apiMessages,
+          mode: $('modeSelect').value,
+          attachments
+        })
+      });
+    }
+
+    const data = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || 'Error al obtener respuesta');
+
+    if (!state.isGuest && data.conversationId) {
+      conv.id = data.conversationId;
+      state.activeId = data.conversationId;
+    }
+    const reply = data.reply || '';
+    conv.messages.push({ role: 'assistant', content: reply });
+    renderHistory();
+    renderChat();
+    speakText(reply);
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      conv.messages.push({ role: 'assistant', content: '⚠️ ' + err.message });
+      renderChat();
+    }
+  } finally {
+    state.sending = false;
+    state.abortController = null;
+    $('sendBtn').textContent = '➤';
+    $('sendBtn').classList.remove('stop');
+    if (!state.speaking && !state.listening) {
+      setStatus('Lista para conversar');
+    }
+  }
+}
+
+$('sendBtn').addEventListener('click', sendMessage);
+
+$('promptInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+function autoResizeTextarea() {
+  const ta = $('promptInput');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+}
+$('promptInput').addEventListener('input', autoResizeTextarea);
+
+function closeMobileSidebar() {
+  $('sidebar').classList.remove('open');
+  $('backdrop').classList.remove('show');
+}
+$('menuBtn').addEventListener('click', () => {
+  $('sidebar').classList.add('open');
+  $('backdrop').classList.add('show');
+});
+$('backdrop').addEventListener('click', closeMobileSidebar);
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatMarkdown(text) {
+  let html = escapeHtml(text);
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) =>
+    `<div class="code-block"><div class="code-head"><span>${lang || 'código'}</span></div><pre>${code}</pre></div>`
+  );
+  html = html.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  return html.split('\n\n').map(p => p.startsWith('<div class="code-block">') ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+}
+
+initTheme();
+updateVoiceToggleUI();
+setupSpeechRecognition();
+initGoogleSignIn();
+checkSession();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eef2ff">
+<title>Aurora — Tu asistente IA</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f6fb;
+  --panel: #ffffff;
+  --panel-soft: #f8f9fd;
+  --ink: #171929;
+  --muted: #676d85;
+  --line: #e2e6f2;
+  --accent: #1f7a74;
+  --accent-hover: #17605b;
+  --accent-soft: rgba(31, 122, 116, 0.12);
+  --user: #e3e8ff;
+  --sidebar: #edf0f8;
+  --code-bg: #151726;
+  --code-ink: #f3f5fc;
+  --danger: #cf3b4e;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f111a;
+  --panel: #181b28;
+  --panel-soft: #1e2232;
+  --ink: #f2f4fc;
+  --muted: #9ea5bf;
+  --line: #2d3247;
+  --accent: #56c7be;
+  --accent-hover: #6dd9d0;
+  --accent-soft: rgba(86, 199, 190, 0.14);
+  --user: #2b3250;
+  --sidebar: #131622;
+  --code-bg: #0c0e16;
+  --code-ink: #f2f4fc;
+  --danger: #f26d7e;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "DM Sans", sans-serif;
+}
+
+button, textarea, select, input {
+  font: inherit;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* --- PANTALLA DE ACCESO --- */
+.auth-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 12% 12%, rgba(86, 199, 190, 0.22), transparent 36%),
+    radial-gradient(circle at 88% 85%, rgba(110, 125, 255, 0.18), transparent 40%),
+    var(--bg);
+}
+
+.auth-card {
+  width: min(440px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 30px;
+  box-shadow: 0 22px 60px rgba(15, 18, 36, 0.12);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 20px;
+}
+
+.auth-card h1 {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-weight: 800;
+  font-size: 28px;
+  margin: 0 0 6px;
+}
+
+.auth-copy {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: 0 0 18px;
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  margin-bottom: 18px;
+}
+
+.auth-tabs button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 9px 10px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.auth-tabs button.active {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(15, 18, 36, 0.08);
+}
+
+.auth-field {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  margin: 12px 0 6px;
+}
+
+.auth-input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 13px;
+  background: var(--panel-soft);
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.auth-input:focus {
+  border-color: var(--accent);
+}
+
+.auth-submit {
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-top: 16px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+[data-theme="dark"] .auth-submit {
+  color: #0b1e1c;
+}
+
+.auth-submit:hover {
+  background: var(--accent-hover);
+}
+
+.guest-btn {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 14px;
+  margin-top: 10px;
+  background: var(--panel-soft);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.guest-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.oauth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 11.5px;
+  margin: 16px 0 12px;
+}
+
+.oauth-divider::before,
+.oauth-divider::after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+
+.google-wrap {
+  display: flex;
+  justify-content: center;
+  min-height: 42px;
+}
+
+.google-hint {
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: center;
+  margin-top: 6px;
+}
+
+.auth-error {
+  min-height: 18px;
+  color: var(--danger);
+  font-size: 12.5px;
+  margin-top: 10px;
+}
+
+/* --- APP PRINCIPAL --- */
+.app {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 276px 1fr;
+  position: relative;
+}
+
+.backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 12, 22, 0.5);
+  z-index: 20;
+}
+
+.sidebar {
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  z-index: 30;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.orb {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: radial-gradient(circle at 30% 25%, #d6fff4, #4ec2b8 48%, #4d458a);
+  box-shadow: 0 0 22px rgba(78, 194, 184, 0.38);
+  animation: pulse 4s infinite ease-in-out;
+}
+
+@keyframes pulse {
+  50% { transform: scale(1.06); }
+}
+
+.brand-name {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-weight: 800;
+  font-size: 22px;
+}
+
+.brand-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.new-chat {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 12px;
+  padding: 11px 14px;
+  cursor: pointer;
+  font-weight: 700;
+  transition: background 0.15s;
+}
+
+[data-theme="dark"] .new-chat {
+  color: #0b1e1c;
+}
+
+.new-chat:hover {
+  background: var(--accent-hover);
+}
+
+.history-title {
+  margin: 20px 6px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.9px;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  flex: 1;
+  padding-right: 2px;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 11px;
+  padding-right: 4px;
+}
+
+.history-item:hover,
+.history-item.active {
+  background: var(--panel);
+  box-shadow: 0 2px 8px rgba(15, 18, 36, 0.05);
+}
+
+.history-select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+}
+
+.history-del {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 7px;
+  opacity: 0.7;
+  font-size: 12px;
+}
+
+.history-del:hover {
+  color: var(--danger);
+  opacity: 1;
+}
+
+.side-bottom {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.side-bottom button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.side-bottom button:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+header {
+  flex: 0 0 66px;
+  min-height: 66px;
+  height: 66px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 10px;
+}
+
+.menu-btn {
+  display: none;
+}
+
+.header-title {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.status {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.status.speaking {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.status.listening {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.mode-select {
+  border: 1px solid var(--line);
+  background: var(--panel-soft);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.icon-btn {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px 11px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.icon-btn:hover,
+.icon-btn.active {
+  border-color: var(--accent);
+}
+
+.icon-btn.active {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.user-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  padding: 5px 10px;
+  border-radius: 999px;
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  padding: 26px 18px;
+}
+
+.chat {
+  max-width: 820px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.welcome {
+  text-align: center;
+  margin: auto;
+  padding: 36px 0;
+}
+
+.welcome .orb {
+  width: 74px;
+  height: 74px;
+  margin: 0 auto 20px;
+}
+
+.welcome h1 {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-weight: 800;
+  font-size: 34px;
+  margin: 0 0 12px;
+}
+
+.welcome p {
+  color: var(--muted);
+  line-height: 1.6;
+  max-width: 530px;
+  margin: 0 auto 24px;
+}
+
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  max-width: 640px;
+  margin: auto;
+}
+
+.suggestion {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13.5px;
+  transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+}
+
+.suggestion:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 18, 36, 0.06);
+}
+
+.message {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.message.user {
+  flex-direction: row-reverse;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.assistant .avatar {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+}
+
+[data-theme="dark"] .assistant .avatar {
+  color: #0b1e1c;
+}
+
+.bubble-wrap {
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.message.user .bubble-wrap {
+  align-items: flex-end;
+}
+
+.bubble {
+  padding: 13px 16px;
+  border-radius: 18px;
+  line-height: 1.65;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+
+.assistant .bubble {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top-left-radius: 5px;
+}
+
+.user .bubble {
+  background: var(--user);
+  border-top-right-radius: 5px;
+  white-space: pre-wrap;
+}
+
+.attachments-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.attachment-remove {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+}
+
+.attachment-remove:hover {
+  color: var(--danger);
+}
+
+.msg-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.msg-att-tag {
+  font-size: 11px;
+  background: rgba(127, 127, 150, 0.14);
+  padding: 3px 8px;
+  border-radius: 7px;
+}
+
+.bubble p {
+  margin: 0 0 10px;
+}
+
+.bubble p:last-child {
+  margin-bottom: 0;
+}
+
+.inline-code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  background: rgba(127, 127, 150, 0.16);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+.code-block {
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border-radius: 12px;
+  margin: 10px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: #b7b1ca;
+  background: rgba(255, 255, 255, 0.04);
+  font-family: "JetBrains Mono", monospace;
+}
+
+.code-block pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.msg-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.action-chip {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 3px 7px;
+  border-radius: 7px;
+}
+
+.action-chip:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.composer-wrap {
+  flex: 0 0 auto;
+  padding: 10px 18px 18px;
+}
+
+.composer-box {
+  max-width: 820px;
+  margin: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 6px 24px rgba(15, 18, 36, 0.05);
+  padding: 8px 10px;
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+textarea {
+  flex: 1;
+  resize: none;
+  min-height: 42px;
+  max-height: 160px;
+  border: 0;
+  outline: none;
+  padding: 10px 12px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.tool-btn {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-soft);
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+.tool-btn:hover,
+.tool-btn.active {
+  border-color: var(--accent);
+}
+
+.tool-btn.listening {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+  animation: pulse 1.2s infinite ease-in-out;
+}
+
+.send {
+  width: 43px;
+  height: 43px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 17px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .send {
+  color: #0b1e1c;
+}
+
+.send.stop {
+  background: var(--danger);
+  color: #fff;
+}
+
+.note {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 276px;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+  }
+  .backdrop.show {
+    display: block;
+  }
+  .menu-btn {
+    display: inline-block;
+  }
+  header {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .user-badge {
+    display: none;
+  }
+  .suggestions {
+    grid-template-columns: 1fr;
+  }
+  .welcome h1 {
+    font-size: 27px;
+  }
+  .bubble-wrap {
+    max-width: 90%;
+  }
+}
+</style>
+</head>
+<body>
+
+<div id="authScreen" class="auth-screen hidden">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="orb"></div>
+      <div>
+        <div class="brand-name">Aurora</div>
+        <div class="brand-sub">Beta 1.0.2 • Asistente inteligente</div>
+      </div>
+    </div>
+    <h1 id="authHeading">Te damos la bienvenida</h1>
+    <p class="auth-copy">Inicia sesión para guardar tu historial o entra como invitado para probar Aurora al instante.</p>
+
+    <div class="auth-tabs">
+      <button type="button" id="tabLogin" class="active">Iniciar sesión</button>
+      <button type="button" id="tabRegister">Crear cuenta</button>
+    </div>
+
+    <form id="authForm">
+      <div id="nameGroup" class="hidden">
+        <label class="auth-field" for="authName">Nombre</label>
+        <input class="auth-input" id="authName" type="text" placeholder="Tu nombre">
+      </div>
+      <label class="auth-field" for="authEmail">Correo electrónico</label>
+      <input class="auth-input" id="authEmail" type="email" required placeholder="tu@correo.com">
+      <label class="auth-field" for="authPassword">Contraseña</label>
+      <input class="auth-input" id="authPassword" type="password" required minlength="8" placeholder="Mínimo 8 caracteres">
+      <button class="auth-submit" id="authSubmit" type="submit">Continuar con correo</button>
+      <div class="auth-error" id="authError"></div>
+    </form>
+
+    <button type="button" id="guestLoginBtn" class="guest-btn">✨ Continuar como invitado</button>
+
+    <div class="oauth-divider">o continúa con Google</div>
+    <div id="googleBtnContainer" class="google-wrap"></div>
+    <div id="googleHint" class="google-hint"></div>
+  </div>
+</div>
+
+<div id="appScreen" class="app hidden">
+  <div id="backdrop" class="backdrop"></div>
+  <aside id="sidebar" class="sidebar">
+    <div class="brand">
+      <div class="orb"></div>
+      <div>
+        <div class="brand-name">Aurora</div>
+        <div class="brand-sub">Beta 1.0.2 • Tu espacio de ideas</div>
+      </div>
+    </div>
+    <button type="button" id="newChatBtn" class="new-chat">+ Nueva conversación</button>
+    <div class="history-title">Historial</div>
+    <div id="historyList" class="history"></div>
+    <div class="side-bottom">
+      <button type="button" id="themeBtn">🌓 Cambiar apariencia</button>
+      <button type="button" id="clearHistoryBtn">🗑️ Borrar historial</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header>
+      <button type="button" id="menuBtn" class="icon-btn menu-btn" aria-label="Menú">☰</button>
+      <div>
+        <div class="header-title">Aurora</div>
+        <div id="statusText" class="status">Lista para conversar</div>
+      </div>
+      <div class="spacer"></div>
+      <button type="button" id="voiceToggleBtn" class="icon-btn active" title="Activar o desactivar respuesta por voz">🔊 Voz: ON</button>
+      <select id="modeSelect" class="mode-select" title="Estilo de respuesta">
+        <option value="balanced">Modo: Equilibrada</option>
+        <option value="creative">Modo: Creativa</option>
+        <option value="code">Modo: Código</option>
+      </select>
+      <span id="accountBadge" class="user-badge"></span>
+      <button type="button" id="logoutBtn" class="icon-btn">Salir</button>
+    </header>
+
+    <div id="contentScroll" class="content">
+      <div id="chatContainer" class="chat"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer-box">
+        <div id="attachmentsPreview" class="attachments-list hidden"></div>
+        <div class="composer">
+          <input type="file" id="fileInput" class="hidden" multiple accept="image/*,video/*,.pdf,.txt,.csv,.md,.json,.docx,.xlsx,.xls,.pptx">
+          <button type="button" id="attachBtn" class="tool-btn" title="Adjuntar hasta 5 archivos (máx. 12 MB c/u)">📎</button>
+          <button type="button" id="micBtn" class="tool-btn" title="Hablar por micrófono">🎤</button>
+          <button type="button" id="stopVoiceBtn" class="tool-btn" title="Silenciar o detener voz">🔇</button>
+          <textarea id="promptInput" rows="1" placeholder="Escribe un mensaje a Aurora o adjunta un archivo..."></textarea>
+          <button type="button" id="sendBtn" class="send" title="Enviar mensaje">➤</button>
+        </div>
+      </div>
+      <div class="note">Aurora Beta 1.0.2 • Visión, archivos y voz en español</div>
+    </div>
+  </main>
+</div>
+
+<script>
+const state = {
+  user: null,
+  isGuest: false,
+  authMode: 'login',
+  conversations: [],
+  activeId: null,
+  sending: false,
+  abortController: null,
+  pendingFiles: [],
+  voiceEnabled: localStorage.getItem('aurora_voice') !== 'off',
+  listening: false,
+  speaking: false,
+  recognition: null,
+  spanishVoice: null
+};
+
+const $ = (id) => document.getElementById(id);
+
+function setStatus(text, type = '') {
+  const el = $('statusText');
+  el.textContent = text;
+  el.className = 'status' + (type ? ' ' + type : '');
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('aurora_theme') || 'light';
+  document.documentElement.setAttribute('data-theme', saved);
+}
+
+$('themeBtn').addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('aurora_theme', next);
+});
+
+// --- AURORA VOICE (TTS + STT) ---
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  const voices = window.speechSynthesis.getVoices();
+  const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
+  if (!esVoices.length) {
+    state.spanishVoice = null;
+    return;
+  }
+
+  const femaleHints = ['paulina', 'monica', 'mónica', 'elena', 'lucia', 'lucía', 'laura', 'sofia', 'sofía', 'helena', 'sabina', 'female', 'mujer'];
+  const naturalHints = ['natural', 'neural', 'premium', 'enhanced', 'online', 'google español'];
+
+  const scoreVoice = (v) => {
+    const name = (v.name || '').toLowerCase();
+    let score = 0;
+    if (name.includes('es-us') || name.includes('es-mx') || name.includes('es-419') || (v.lang || '').toLowerCase().includes('mx') || (v.lang || '').toLowerCase().includes('us') || (v.lang || '').toLowerCase().includes('ec')) {
+      score += 3;
+    }
+    if (femaleHints.some(h => name.includes(h))) score += 5;
+    if (naturalHints.some(h => name.includes(h))) score += 4;
+    if (v.localService) score += 1;
+    return score;
+  };
+
+  state.spanishVoice = [...esVoices].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0] || esVoices[0];
+}
+
+if ('speechSynthesis' in window) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function stopSpeaking() {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  state.speaking = false;
+  if (!state.listening && !state.sending) {
+    setStatus('Lista para conversar');
+  }
+}
+
+function prepareSpeechChunks(text) {
+  const cleaned = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' Te dejé el código en pantalla. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/^\s*[-*•]+\s+/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '')
+    .replace(/[*#_~]/g, '')
+    .replace(/\s*\n+\s*/g, '. ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!cleaned) return [];
+  const rawSentences = cleaned.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) || [cleaned];
+  const chunks = [];
+
+  for (const sentence of rawSentences) {
+    const s = sentence.trim();
+    if (!s) continue;
+    if (s.length <= 180) {
+      chunks.push(s);
+    } else {
+      const parts = s.split(/,\s+/);
+      let buf = '';
+      for (const part of parts) {
+        if ((buf + ', ' + part).trim().length <= 180) {
+          buf = buf ? `${buf}, ${part}` : part;
+        } else {
+          if (buf) chunks.push(buf);
+          buf = part;
+        }
+      }
+      if (buf) chunks.push(buf);
+    }
+  }
+  return chunks;
+}
+
+function speakText(text) {
+  if (!state.voiceEnabled || !('speechSynthesis' in window) || !text) return;
+  stopSpeaking();
+  if (!state.spanishVoice) loadVoices();
+
+  const chunks = prepareSpeechChunks(text);
+  if (!chunks.length) return;
+
+  state.speaking = true;
+  setStatus('Aurora hablando...', 'speaking');
+
+  let index = 0;
+  const speakNext = () => {
+    if (!state.voiceEnabled || index >= chunks.length) {
+      state.speaking = false;
+      if (!state.listening && !state.sending) setStatus('Lista para conversar');
+      return;
+    }
+
+    const utter = new SpeechSynthesisUtterance(chunks[index++]);
+    utter.lang = state.spanishVoice?.lang || 'es-ES';
+    if (state.spanishVoice) utter.voice = state.spanishVoice;
+    utter.rate = 0.98;
+    utter.pitch = 1.03;
+
+    utter.onend = () => {
+      if (state.speaking) speakNext();
+    };
+    utter.onerror = () => {
+      state.speaking = false;
+      if (!state.listening && !state.sending) setStatus('Lista para conversar');
+    };
+
+    window.speechSynthesis.speak(utter);
+  };
+
+  speakNext();
+}
+
+function updateVoiceToggleUI() {
+  const btn = $('voiceToggleBtn');
+  btn.textContent = state.voiceEnabled ? '🔊 Voz: ON' : '🔇 Voz: OFF';
+  btn.classList.toggle('active', state.voiceEnabled);
+}
+
+$('voiceToggleBtn').addEventListener('click', () => {
+  state.voiceEnabled = !state.voiceEnabled;
+  localStorage.setItem('aurora_voice', state.voiceEnabled ? 'on' : 'off');
+  if (!state.voiceEnabled) stopSpeaking();
+  updateVoiceToggleUI();
+});
+
+$('stopVoiceBtn').addEventListener('click', () => {
+  stopSpeaking();
+  if (state.listening && state.recognition) {
+    state.recognition.stop();
+  }
+});
+
+function setupSpeechRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  const rec = new SR();
+  rec.lang = 'es-ES';
+  rec.interimResults = true;
+  rec.continuous = false;
+
+  rec.onstart = () => {
+    stopSpeaking();
+    state.listening = true;
+    $('micBtn').classList.add('listening');
+    setStatus('Escuchando tu voz...', 'listening');
+  };
+
+  rec.onresult = (event) => {
+    let transcript = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+    }
+    $('promptInput').value = transcript;
+    autoResizeTextarea();
+  };
+
+  rec.onend = () => {
+    state.listening = false;
+    $('micBtn').classList.remove('listening');
+    setStatus('Lista para conversar');
+    if ($('promptInput').value.trim()) {
+      sendMessage();
+    }
+  };
+
+  rec.onerror = () => {
+    state.listening = false;
+    $('micBtn').classList.remove('listening');
+    setStatus('No se pudo activar el micrófono');
+  };
+
+  state.recognition = rec;
+}
+
+$('micBtn').addEventListener('click', () => {
+  stopSpeaking();
+  if (!state.recognition) {
+    alert('Tu navegador no soporta reconocimiento de voz.');
+    return;
+  }
+  if (state.listening) {
+    state.recognition.stop();
+  } else {
+    state.recognition.start();
+  }
+});
+
+// --- ADJUNTOS / VISIÓN Y ARCHIVOS ---
+$('attachBtn').addEventListener('click', () => $('fileInput').click());
+
+$('fileInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const file of files) {
+    if (state.pendingFiles.length >= 5) {
+      alert('Puedes adjuntar hasta 5 archivos por mensaje.');
+      break;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      alert(`El archivo "${file.name}" supera el límite de 12 MB.`);
+      continue;
+    }
+    const base64 = await fileToBase64(file);
+    state.pendingFiles.push({
+      name: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      size: file.size,
+      data: base64
+    });
+  }
+  e.target.value = '';
+  renderAttachmentsPreview();
+});
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      resolve(res.includes(',') ? res.split(',')[1] : res);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderAttachmentsPreview() {
+  const box = $('attachmentsPreview');
+  if (!state.pendingFiles.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = state.pendingFiles.map((f, idx) => `
+    <span class="attachment-chip">
+      <span>📄 ${escapeHtml(f.name)}</span>
+      <button type="button" class="attachment-remove" data-idx="${idx}" title="Quitar">✕</button>
+    </span>
+  `).join('');
+
+  box.querySelectorAll('.attachment-remove').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.pendingFiles.splice(Number(btn.dataset.idx), 1);
+      renderAttachmentsPreview();
+    });
+  });
+}
+
+// --- AUTENTICACIÓN, INVITADO Y GOOGLE SIGN-IN ---
+async function parseJsonResponse(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Respuesta inesperada del servidor (HTTP ${res.status}). Verifica que la carpeta del repositorio se llame "public".`);
+  }
+}
+
+function loadGoogleScript() {
+  return new Promise((resolve, reject) => {
+    if (window.google?.accounts?.id) return resolve();
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve());
+      existing.addEventListener('error', () => reject(new Error('No se pudo cargar Google Identity Services.')));
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.defer = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('No se pudo cargar Google Identity Services.'));
+    document.head.appendChild(s);
+  });
+}
+
+async function initGoogleSignIn() {
+  const hint = $('googleHint');
+  const container = $('googleBtnContainer');
+  if (!container) return;
+  try {
+    const res = await fetch('/api/auth/providers');
+    if (!res.ok) return;
+    const data = await parseJsonResponse(res);
+    if (!data.googleClientId) {
+      if (hint) hint.textContent = 'Configura GOOGLE_CLIENT_ID en Render para activar el acceso con Google.';
+      return;
+    }
+    await loadGoogleScript();
+    window.google.accounts.id.initialize({
+      client_id: data.googleClientId,
+      callback: async (response) => {
+        $('authError').textContent = '';
+        try {
+          const authRes = await fetch('/api/auth/google', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ credential: response.credential })
+          });
+          const authData = await parseJsonResponse(authRes);
+          if (!authRes.ok) throw new Error(authData.error || 'Error al entrar con Google');
+          await bootstrapApp(authData.user, false);
+        } catch (err) {
+          $('authError').textContent = err.message;
+        }
+      }
+    });
+    window.google.accounts.id.renderButton(container, {
+      theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'filled_black' : 'outline',
+      size: 'large',
+      width: 340,
+      text: 'continue_with'
+    });
+  } catch (err) {
+    if (hint) hint.textContent = err.message;
+  }
+}
+
+function setAuthTab(mode) {
+  state.authMode = mode;
+  $('tabLogin').classList.toggle('active', mode === 'login');
+  $('tabRegister').classList.toggle('active', mode === 'register');
+  $('nameGroup').classList.toggle('hidden', mode === 'login');
+  $('authHeading').textContent = mode === 'login' ? 'Te damos la bienvenida' : 'Crea tu cuenta';
+  $('authError').textContent = '';
+}
+
+$('tabLogin').addEventListener('click', () => setAuthTab('login'));
+$('tabRegister').addEventListener('click', () => setAuthTab('register'));
+
+$('authForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('authError').textContent = '';
+  const endpoint = state.authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+  const payload = {
+    name: $('authName').value.trim(),
+    email: $('authEmail').value.trim(),
+    password: $('authPassword').value
+  };
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || 'Error de autenticación');
+    await bootstrapApp(data.user, false);
+  } catch (err) {
+    $('authError').textContent = err.message;
+  }
+});
+
+$('guestLoginBtn').addEventListener('click', async () => {
+  $('authError').textContent = '';
+  try {
+    const res = await fetch('/api/auth/guest', { method: 'POST' });
+    if (res.ok) {
+      const data = await parseJsonResponse(res);
+      if (data.user) {
+        await bootstrapApp(data.user, false);
+        return;
+      }
+    }
+  } catch (_) {}
+
+  await bootstrapApp({ id: 'guest', name: 'Invitado', email: 'Modo Invitado', role: 'guest' }, true);
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+  stopSpeaking();
+  if (!state.isGuest) {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  }
+  state.user = null;
+  state.isGuest = false;
+  state.conversations = [];
+  state.activeId = null;
+  $('appScreen').classList.add('hidden');
+  $('authScreen').classList.remove('hidden');
+});
+
+// --- CONVERSACIONES Y CHAT ---
+async function checkSession() {
+  try {
+    const res = await fetch('/api/auth/me');
+    if (res.ok) {
+      const data = await parseJsonResponse(res);
+      if (data.authenticated && data.user) {
+        await bootstrapApp(data.user, false);
+        return;
+      }
+    }
+  } catch (_) {}
+  $('authScreen').classList.remove('hidden');
+}
+
+async function bootstrapApp(user, isGuest = false) {
+  state.user = user;
+  state.isGuest = isGuest;
+  $('accountBadge').textContent = isGuest ? '👤 Invitado' : (user.email || user.name || 'Cuenta');
+  $('authScreen').classList.add('hidden');
+  $('appScreen').classList.remove('hidden');
+  await loadConversations();
+}
+
+async function loadConversations() {
+  if (state.isGuest) {
+    state.conversations = [];
+    state.activeId = null;
+    renderHistory();
+    renderChat();
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/conversations');
+    if (res.ok) {
+      const data = await parseJsonResponse(res);
+      state.conversations = Array.isArray(data) ? data : (data.conversations || []);
+    }
+  } catch (_) {
+    state.conversations = [];
+  }
+  if (state.conversations.length && !state.activeId) {
+    state.activeId = state.conversations[0].id;
+    await fetchConversationMessages(state.activeId);
+  }
+  renderHistory();
+  renderChat();
+}
+
+async function fetchConversationMessages(id) {
+  const conv = state.conversations.find(c => c.id === id);
+  if (!conv || conv.messages || state.isGuest) return;
+  try {
+    const res = await fetch(`/api/conversations/${encodeURIComponent(id)}`);
+    if (res.ok) {
+      const full = await parseJsonResponse(res);
+      conv.messages = full.messages || [];
+    }
+  } catch (_) {}
+}
+
+function getActiveConversation() {
+  return state.conversations.find(c => c.id === state.activeId) || null;
+}
+
+$('newChatBtn').addEventListener('click', () => {
+  stopSpeaking();
+  state.activeId = null;
+  renderHistory();
+  renderChat();
+  closeMobileSidebar();
+});
+
+$('clearHistoryBtn').addEventListener('click', async () => {
+  if (!state.conversations.length) return;
+  if (!confirm('¿Seguro que deseas borrar todo tu historial?')) return;
+  stopSpeaking();
+  if (!state.isGuest) {
+    await Promise.all(
+      state.conversations
+        .filter(c => !String(c.id).startsWith('local-'))
+        .map(c => fetch(`/api/conversations/${encodeURIComponent(c.id)}`, { method: 'DELETE' }))
+    );
+  }
+  state.conversations = [];
+  state.activeId = null;
+  renderHistory();
+  renderChat();
+});
+
+function renderHistory() {
+  const list = $('historyList');
+  if (!state.conversations.length) {
+    list.innerHTML = `<div style="padding:8px 10px;font-size:12.5px;color:var(--muted);">${state.isGuest ? 'En modo invitado el historial es temporal en esta sesión.' : 'Aún no tienes conversaciones guardadas.'}</div>`;
+    return;
+  }
+
+  list.innerHTML = state.conversations.map(c => `
+    <div class="history-item ${c.id === state.activeId ? 'active' : ''}">
+      <button type="button" class="history-select" data-id="${c.id}">${escapeHtml(c.title || 'Conversación')}</button>
+      <button type="button" class="history-del" data-del="${c.id}" title="Eliminar">✕</button>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('.history-select').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      stopSpeaking();
+      state.activeId = btn.dataset.id;
+      await fetchConversationMessages(state.activeId);
+      renderHistory();
+      renderChat();
+      closeMobileSidebar();
+    });
+  });
+
+  list.querySelectorAll('.history-del').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.del;
+      if (!state.isGuest && !String(id).startsWith('local-')) {
+        await fetch(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      }
+      state.conversations = state.conversations.filter(c => c.id !== id);
+      if (state.activeId === id) {
+        state.activeId = state.conversations[0]?.id || null;
+        if (state.activeId) await fetchConversationMessages(state.activeId);
+      }
+      renderHistory();
+      renderChat();
+    });
+  });
+}
+
+function renderChat() {
+  const container = $('chatContainer');
+  const conv = getActiveConversation();
+  const messages = conv?.messages || [];
+
+  if (!messages.length) {
+    container.innerHTML = `
+      <div class="welcome">
+        <div class="orb"></div>
+        <h1>Hola, soy Aurora</h1>
+        <p>${state.isGuest ? 'Estás en <strong>Modo Invitado</strong>. Pregúntame lo que quieras, háblame por micrófono o analiza archivos en esta sesión.' : 'Pregúntame lo que quieras, háblame por micrófono o adjunta imágenes, videos, PDFs y documentos de Office.'}</p>
+        <div class="suggestions">
+          <button type="button" class="suggestion" data-prompt="¿Quién te creó y cuándo naciste?">¿Quién te creó y cuándo naciste?</button>
+          <button type="button" class="suggestion" data-prompt="Dame 5 ideas creativas para una app web">Dame 5 ideas creativas para una app web</button>
+          <button type="button" class="suggestion" data-prompt="Ayúdame a redactar un correo profesional">Ayúdame a redactar un correo profesional</button>
+          <button type="button" class="suggestion" data-prompt="Explícame cómo funciona una base de datos PostgreSQL">Explícame cómo funciona una base de datos PostgreSQL</button>
+        </div>
+      </div>
+    `;
+    container.querySelectorAll('.suggestion').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $('promptInput').value = btn.dataset.prompt;
+        sendMessage();
+      });
+    });
+    return;
+  }
+
+  container.innerHTML = messages.map((m, idx) => {
+    const isUser = m.role === 'user';
+    const attHtml = (m.attachments && m.attachments.length)
+      ? `<div class="msg-attachments">${m.attachments.map(a => `<span class="msg-att-tag">📎 ${escapeHtml(a.name)}</span>`).join('')}</div>`
+      : '';
+    return `
+      <div class="message ${isUser ? 'user' : 'assistant'}">
+        <div class="avatar">${isUser ? 'Tú' : '✦'}</div>
+        <div class="bubble-wrap">
+          <div class="bubble">${attHtml}${isUser ? escapeHtml(m.content) : formatMarkdown(m.content)}</div>
+          ${!isUser ? `
+            <div class="msg-actions">
+              <button type="button" class="action-chip" data-speak="${idx}">🔊 Escuchar</button>
+              <button type="button" class="action-chip" data-copy="${idx}">📋 Copiar</button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('[data-speak]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const msg = messages[Number(btn.dataset.speak)];
+      if (msg) speakText(msg.content);
+    });
+  });
+
+  container.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const msg = messages[Number(btn.dataset.copy)];
+      if (msg) navigator.clipboard.writeText(msg.content);
+    });
+  });
+
+  const scroller = $('contentScroll');
+  scroller.scrollTop = scroller.scrollHeight;
+}
+
+async function sendMessage() {
+  if (state.sending) {
+    if (state.abortController) state.abortController.abort();
+    return;
+  }
+
+  stopSpeaking();
+  const text = $('promptInput').value.trim();
+  const attachments = [...state.pendingFiles];
+  if (!text && !attachments.length) return;
+
+  let conv = getActiveConversation();
+  if (!conv) {
+    conv = {
+      id: 'local-' + Date.now(),
+      title: (text || attachments[0]?.name || 'Nueva consulta').slice(0, 40),
+      messages: []
+    };
+    state.conversations.unshift(conv);
+    state.activeId = conv.id;
+  }
+  if (!conv.messages) conv.messages = [];
+
+  const userPrompt = text || `Analiza el contenido de ${attachments.map(a => `"${a.name}"`).join(', ')}.`;
+
+  conv.messages.push({
+    role: 'user',
+    content: userPrompt,
+    attachments: attachments.map(a => ({ name: a.name, mimeType: a.mimeType }))
+  });
+
+  $('promptInput').value = '';
+  autoResizeTextarea();
+  state.pendingFiles = [];
+  renderAttachmentsPreview();
+  renderHistory();
+  renderChat();
+
+  state.sending = true;
+  state.abortController = new AbortController();
+  $('sendBtn').textContent = '■';
+  $('sendBtn').classList.add('stop');
+  setStatus('Aurora está pensando...');
+
+  try {
+    const apiMessages = conv.messages.map(m => ({
+      role: m.role,
+      content: m.content
+    }));
+
+    const endpoint = state.isGuest ? '/api/guest/chat' : '/api/chat';
+    let res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: state.abortController.signal,
+      body: JSON.stringify({
+        conversationId: (!state.isGuest && !String(conv.id).startsWith('local-')) ? conv.id : null,
+        messages: apiMessages,
+        mode: $('modeSelect').value,
+        attachments
+      })
+    });
+
+    if (state.isGuest && res.status === 404) {
+      res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: state.abortController.signal,
+        body: JSON.stringify({
+          conversationId: null,
+          messages: apiMessages,
+          mode: $('modeSelect').value,
+          attachments
+        })
+      });
+    }
+
+    const data = await parseJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || 'Error al obtener respuesta');
+
+    if (!state.isGuest && data.conversationId) {
+      conv.id = data.conversationId;
+      state.activeId = data.conversationId;
+    }
+    const reply = data.reply || '';
+    conv.messages.push({ role: 'assistant', content: reply });
+    renderHistory();
+    renderChat();
+    speakText(reply);
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      conv.messages.push({ role: 'assistant', content: '⚠️ ' + err.message });
+      renderChat();
+    }
+  } finally {
+    state.sending = false;
+    state.abortController = null;
+    $('sendBtn').textContent = '➤';
+    $('sendBtn').classList.remove('stop');
+    if (!state.speaking && !state.listening) {
+      setStatus('Lista para conversar');
+    }
+  }
+}
+
+$('sendBtn').addEventListener('click', sendMessage);
+
+$('promptInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+function autoResizeTextarea() {
+  const ta = $('promptInput');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+}
+$('promptInput').addEventListener('input', autoResizeTextarea);
+
+function closeMobileSidebar() {
+  $('sidebar').classList.remove('open');
+  $('backdrop').classList.remove('show');
+}
+$('menuBtn').addEventListener('click', () => {
+  $('sidebar').classList.add('open');
+  $('backdrop').classList.add('show');
+});
+$('backdrop').addEventListener('click', closeMobileSidebar);
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatMarkdown(text) {
+  let html = escapeHtml(text);
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) =>
+    `<div class="code-block"><div class="code-head"><span>${lang || 'código'}</span></div><pre>${code}</pre></div>`
+  );
+  html = html.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  return html.split('\n\n').map(p => p.startsWith('<div class="code-block">') ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+}
+
+initTheme();
+updateVoiceToggleUI();
+setupSpeechRecognition();
+initGoogleSignIn();
+checkSession();
+</script>
+</body>
+</html>
