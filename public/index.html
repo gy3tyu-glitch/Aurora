@@ -29,8 +29,8 @@
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.6 "Hanken Grotesk",sans-serif;transition:background .3s var(--ease),color .3s var(--ease)}
-button,textarea,select,input{font:inherit;color:inherit}
-button{cursor:pointer}
+button,textarea,select,input,a.dl-link{font:inherit;color:inherit}
+button,a.dl-link{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
 
@@ -90,7 +90,13 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:12px 18px;
 
 .welcome{padding:6vh 0 0}
 .welcome h1{font:800 clamp(38px,7vw,64px)/1.02 "Bricolage Grotesque",sans-serif;letter-spacing:-.04em;margin:0 0 14px;max-width:11em}
-.welcome p{color:var(--muted);font-size:17px;max-width:30em;margin:0 0 30px}
+.welcome p{color:var(--muted);font-size:17px;max-width:30em;margin:0 0 22px}
+.platform-downloads{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 28px}
+.dl-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:12px;font-weight:600;font-size:14px;text-decoration:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);transition:transform .2s var(--ease),border-color .2s,background .2s}
+.dl-btn:hover{transform:translateY(-1px);border-color:var(--accent)}
+.dl-btn.macos{background:var(--user);color:var(--user-ink);border-color:transparent}
+.dl-btn.android{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+
 .suggestions{display:flex;flex-direction:column;border-top:1px solid var(--line)}
 .suggestion{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:15px 4px;font-size:16px;transition:padding .25s var(--ease),color .2s}
 .suggestion:hover{padding-left:14px;color:var(--accent)}
@@ -148,8 +154,8 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
 .history-del{border:0;background:none;color:var(--muted);padding:6px 9px;border-radius:8px}
 .history-del:hover{color:var(--danger)}
 .side-bottom{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:flex;flex-direction:column;gap:2px}
-.side-bottom button{border:0;background:none;text-align:left;color:var(--muted);padding:9px 10px;border-radius:10px;font-size:14px}
-.side-bottom button:hover{background:var(--bg);color:var(--ink)}
+.side-bottom button,.side-bottom a.side-link{border:0;background:none;text-align:left;color:var(--muted);padding:9px 10px;border-radius:10px;font-size:14px;text-decoration:none;display:block}
+.side-bottom button:hover,.side-bottom a.side-link:hover{background:var(--bg);color:var(--ink)}
 /* Panel de voz */
 .modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgba(5,9,12,.5)}
 .modal-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px;max-height:100%;overflow-y:auto}
@@ -232,6 +238,8 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
     <div class="history-title">Conversaciones</div>
     <div class="history" id="history"></div>
     <div class="side-bottom">
+      <a class="side-link" id="sideMacDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/Aurora-1.1.0-mac.zip" download="Aurora-1.1.0-mac.zip" rel="noopener">Descargar para macOS</a>
+      <a class="side-link" id="sideAndroidDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/app-release-signed.apk" download="app-release-signed.apk" rel="noopener">Descargar para Android</a>
       <button id="installBtn" type="button" hidden>Instalar Aurora como app</button>
       <button id="usersBtn" type="button" hidden>Cuentas creadas</button>
       <button id="voiceBtn" type="button">Voz de Aurora</button>
@@ -325,6 +333,11 @@ const chat = $("chat"), input = $("input"), send = $("send"), artBtn = $("artBtn
   ratioSelect = $("ratioSelect"), statusEl = $("status"), sidebar = $("sidebar"),
   backdrop = $("backdrop"), modeSelect = $("modeSelect");
 
+const MAC_URL = "https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/Aurora-1.1.0-mac.zip";
+const MAC_FILENAME = "Aurora-1.1.0-mac.zip";
+const ANDROID_URL = "https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/app-release-signed.apk";
+const ANDROID_FILENAME = "app-release-signed.apk";
+
 const GUEST_SESSION_KEY = "aurora_guest_session";
 let activeUser = null, authMode = "login", conversations = [], current = null, busy = false, controller = null;
 
@@ -380,6 +393,26 @@ function welcome() {
   title.textContent = "¿Qué creamos hoy?";
   const description = document.createElement("p");
   description.textContent = "Pregunta, programa, estudia o describe una imagen y pulsa Crear imagen.";
+
+  const downloads = document.createElement("div");
+  downloads.className = "platform-downloads";
+
+  const macLink = document.createElement("a");
+  macLink.href = MAC_URL;
+  macLink.download = MAC_FILENAME;
+  macLink.rel = "noopener";
+  macLink.className = "dl-btn macos";
+  macLink.textContent = "Descargar para macOS";
+
+  const androidLink = document.createElement("a");
+  androidLink.href = ANDROID_URL;
+  androidLink.download = ANDROID_FILENAME;
+  androidLink.rel = "noopener";
+  androidLink.className = "dl-btn android";
+  androidLink.textContent = "Descargar para Android";
+
+  downloads.append(macLink, androidLink);
+
   const suggestions = document.createElement("div");
   suggestions.className = "suggestions";
   ["Explícame cómo funcionan los agujeros negros", "Dame 5 ideas creativas para una app web",
@@ -389,7 +422,7 @@ function welcome() {
     b.onclick = () => { input.value = text; sendMessage(); };
     suggestions.appendChild(b);
   });
-  section.append(title, description, suggestions);
+  section.append(title, description, downloads, suggestions);
   chat.appendChild(section);
 }
 
@@ -770,21 +803,8 @@ $("appleSignIn").addEventListener("click", async () => {
   finally { button.disabled = false; }
 });
 
-/* ---------- Descarga directa del paquete .zip ---------- */
-const ZIP_URL = "https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/Aurora-1.1.0-mac.zip";
-const ZIP_FILENAME = "Aurora-1.1.0-mac.zip";
-$("installBtn").hidden = false;
-$("installBtn").textContent = "Descargar paquete (.zip)";
-$("installBtn").onclick = () => {
-  toggleSidebar(false);
-  const link = document.createElement("a");
-  link.href = ZIP_URL;
-  link.download = ZIP_FILENAME;
-  link.rel = "noopener";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-};
+$("sideMacDownload").addEventListener("click", () => toggleSidebar(false));
+$("sideAndroidDownload").addEventListener("click", () => toggleSidebar(false));
 
 /* ---------- Cuentas creadas (solo creador) ---------- */
 async function openUsersPanel() {
