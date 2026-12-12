@@ -8,9 +8,9 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Aurora">
+<meta name="apple-mobile-web-app-title" content="Nayeli">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Aurora — Tu asistente IA</title>
+<title>Nayeli — Tu asistente IA</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -202,8 +202,8 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
 
 <section class="auth-screen" id="authScreen">
   <div class="auth-card">
-    <div class="auth-brand"><div class="mark"></div><div class="brand-name">Aurora</div></div>
-    <h1 id="authTitle">Bienvenido a Aurora</h1>
+    <div class="auth-brand"><div class="mark"></div><div class="brand-name">Nayeli</div></div>
+    <h1 id="authTitle">Bienvenida a Nayeli</h1>
     <p class="auth-copy" id="authCopy">Entra como invitado al instante o inicia sesión con tu cuenta para continuar.</p>
     <div class="auth-tabs"><button type="button" id="loginTab" class="active">Iniciar sesión</button><button type="button" id="registerTab">Crear cuenta</button></div>
     <div class="oauth-buttons">
@@ -223,7 +223,7 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
       <input class="auth-input" id="authEmail" type="email" autocomplete="email" required placeholder="tucorreo@ejemplo.com">
       <label class="auth-field" for="authPassword">Contraseña</label>
       <input class="auth-input" id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="Mínimo 8 caracteres">
-      <button class="auth-submit" id="authSubmit" type="submit">Entrar a Aurora</button>
+      <button class="auth-submit" id="authSubmit" type="submit">Entrar a Nayeli</button>
       <div class="auth-error" id="authError" role="alert"></div>
     </form>
     <p class="credit">Creado por Jimmy Gaona, Claude, ChatGPT y Gemini</p>
@@ -233,16 +233,16 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
 <div class="app" id="appShell" hidden>
   <div class="backdrop" id="backdrop"></div>
   <aside class="sidebar" id="sidebar">
-    <div class="brand"><div class="mark"></div><div class="brand-name">Aurora</div></div>
+    <div class="brand"><div class="mark"></div><div class="brand-name">Nayeli</div></div>
     <button class="new-chat" id="newChat" type="button">Nueva conversación</button>
     <div class="history-title">Conversaciones</div>
     <div class="history" id="history"></div>
     <div class="side-bottom">
       <a class="side-link" id="sideMacDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/download/Instalador/Aurora-1.1.0-mac.zip" download="Aurora-1.1.0-mac.zip" rel="noopener">Descargar para macOS (.zip)</a>
       <a class="side-link" id="sideAndroidDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/download/Instalador-Android/app-release-signed.apk.zip" download="app-release-signed.apk.zip" rel="noopener">Descargar para Android (.zip)</a>
-      <button id="installBtn" type="button" hidden>Instalar Aurora como app</button>
+      <button id="installBtn" type="button" hidden>Instalar Nayeli como app</button>
       <button id="usersBtn" type="button" hidden>Cuentas creadas</button>
-      <button id="voiceBtn" type="button">Voz de Aurora</button>
+      <button id="voiceBtn" type="button">Voz de Nayeli</button>
       <button id="theme" type="button">Cambiar apariencia</button>
       <button id="clear" type="button">Borrar todo el historial</button>
     </div>
@@ -250,9 +250,9 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
 
   <header>
     <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Abrir historial">☰</button>
-    <div class="head-id"><div class="mark"></div><div><div class="brand-name">Aurora</div><div class="status" id="status">Lista para conversar</div></div></div>
+    <div class="head-id"><div class="mark"></div><div><div class="brand-name">Nayeli</div><div class="status" id="status">Lista para conversar</div></div></div>
     <div class="spacer"></div>
-    <button class="icon-btn" id="callBtn" type="button" title="Hablar con Aurora por llamada">📞 Llamar</button>
+    <button class="icon-btn" id="callBtn" type="button" title="Hablar con Nayeli por llamada">📞 Llamar</button>
     <div class="account-area"><span class="account-email" id="accountEmail"></span><button class="icon-btn" id="logoutBtn" type="button">Salir</button></div>
     <button class="icon-btn" id="themeTop" type="button" title="Cambiar tema" aria-label="Cambiar tema">◐</button>
   </header>
@@ -278,14 +278,14 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
         <button class="send" id="send" type="submit" title="Enviar">➤</button>
       </div>
     </form>
-    <div class="note">Aurora utiliza inteligencia artificial. Verifica datos importantes. · Creado por Jimmy Gaona, Claude, ChatGPT y Gemini</div>
+    <div class="note">Nayeli utiliza inteligencia artificial. Verifica datos importantes. · Creado por Jimmy Gaona, Claude, ChatGPT y Gemini</div>
   </div>
 </div>
 
 <div class="modal" id="voicePanel" hidden>
-  <div class="modal-card" role="dialog" aria-label="Voz de Aurora">
-    <h2>Voz de Aurora</h2>
-    <p class="auth-copy">Elige cómo suena Aurora en las llamadas. Se guarda en este navegador.</p>
+  <div class="modal-card" role="dialog" aria-label="Voz de Nayeli">
+    <h2>Voz de Nayeli</h2>
+    <p class="auth-copy">Elige cómo suena Nayeli en las llamadas. Se guarda en este navegador.</p>
     <label for="voiceSel">Voz</label>
     <select class="auth-input" id="voiceSel"></select>
     <label for="voiceRate">Velocidad <span id="rateVal"></span></label>
@@ -313,10 +313,10 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
   </div>
 </div>
 
-<section class="call" id="callScreen" data-state="idle" hidden aria-label="Llamada con Aurora">
-  <div class="call-top"><div class="call-name">Aurora</div><div class="call-state" id="callState">Conectando...</div></div>
+<section class="call" id="callScreen" data-state="idle" hidden aria-label="Llamada con Nayeli">
+  <div class="call-top"><div class="call-name">Nayeli</div><div class="call-state" id="callState">Conectando...</div></div>
   <div class="call-stage">
-    <button class="call-orb" id="callOrb" type="button" aria-label="Tocar para interrumpir a Aurora"></button>
+    <button class="call-orb" id="callOrb" type="button" aria-label="Tocar para interrumpir a Nayeli"></button>
     <div class="call-text" id="callText" aria-live="polite"></div>
   </div>
   <div class="call-controls">
@@ -587,9 +587,9 @@ async function generateImage() {
   input.value = ""; input.style.height = "auto";
   renderChat(); save();
   setBusyState(true);
-  statusEl.textContent = "Aurora está generando la imagen...";
+  statusEl.textContent = "Nayeli está generando la imagen...";
   controller = new AbortController();
-  const output = bubble("assistant", "Aurora está generando tu imagen...");
+  const output = bubble("assistant", "Nayeli está generando tu imagen...");
 
   try {
     const response = await fetch("/api/images/generate", {
@@ -628,9 +628,9 @@ async function sendMessage() {
   input.value = ""; input.style.height = "auto";
   renderChat(); save();
   setBusyState(true);
-  statusEl.textContent = "Aurora está pensando...";
+  statusEl.textContent = "Nayeli está pensando...";
   controller = new AbortController();
-  const output = bubble("assistant", "Aurora está escribiendo...");
+  const output = bubble("assistant", "Nayeli está escribiendo...");
 
   try {
     const historyForApi = conversation.messages.filter(m => m.type !== "image").slice(-20);
@@ -677,7 +677,7 @@ backdrop.onclick = () => toggleSidebar(false);
 
 $("clear").onclick = () => {
   if (busy) return;
-  if (confirm("¿Borrar todo el historial de Aurora?")) {
+  if (confirm("¿Borrar todo el historial de Nayeli?")) {
     conversations = []; current = null; save(); renderChat(); toggleSidebar(false);
   }
 };
@@ -689,9 +689,9 @@ function setAuthMode(mode) {
   const reg = mode === "register";
   $("loginTab").classList.toggle("active", !reg);
   $("registerTab").classList.toggle("active", reg);
-  $("authTitle").textContent = reg ? "Crea tu cuenta" : "Bienvenido a Aurora";
+  $("authTitle").textContent = reg ? "Crea tu cuenta" : "Bienvenida a Nayeli";
   $("authCopy").textContent = reg ? "Regístrate con tu correo y crea una contraseña de al menos 8 caracteres." : "Entra como invitado al instante o inicia sesión con tu cuenta para continuar.";
-  $("authSubmit").textContent = reg ? "Crear cuenta" : "Entrar a Aurora";
+  $("authSubmit").textContent = reg ? "Crear cuenta" : "Entrar a Nayeli";
   $("authPassword").autocomplete = reg ? "new-password" : "current-password";
   $("authError").textContent = "";
 }
@@ -738,11 +738,11 @@ $("authForm").addEventListener("submit", async event => {
     if (!response.ok) throw new Error(data.error || "No se pudo completar la operación.");
     await enterApp(data.user);
   } catch (error) { errorBox.textContent = error.message; }
-  finally { submit.disabled = false; submit.textContent = authMode === "register" ? "Crear cuenta" : "Entrar a Aurora"; }
+  finally { submit.disabled = false; submit.textContent = authMode === "register" ? "Crear cuenta" : "Entrar a Nayeli"; }
 });
 
 $("logoutBtn").onclick = async () => {
-  if (busy) { alert("Espera a que Aurora termine de responder."); return; }
+  if (busy) { alert("Espera a que Nayeli termine de responder."); return; }
   localStorage.removeItem(GUEST_SESSION_KEY);
   try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* sesión de invitado local */ }
   activeUser = null; conversations = []; current = null;
@@ -894,7 +894,7 @@ document.querySelectorAll(".presets button").forEach(b => b.onclick = () => {
 });
 $("voiceTest").onclick = () => {
   speechSynthesis.cancel();
-  speechSynthesis.speak(makeUtterance("Hola, soy Aurora. ¿Qué te parece mi nueva voz?", readVoicePanel()));
+  speechSynthesis.speak(makeUtterance("Hola, soy Nayeli. ¿Qué te parece mi nueva voz?", readVoicePanel()));
 };
 $("voiceSave").onclick = () => {
   localStorage.setItem(storageKey("voice"), JSON.stringify(readVoicePanel()));
@@ -940,7 +940,7 @@ function callListen() {
   rec.onerror = e => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
       callStopRec();
-      setCall("idle", "Sin acceso al micrófono", "Permite el micrófono en tu navegador para hablar con Aurora.");
+      setCall("idle", "Sin acceso al micrófono", "Permite el micrófono en tu navegador para hablar con Nayeli.");
     }
   };
   rec.onend = () => { if (call.on && !call.muted && call.state === "listening" && !gotFinal) setTimeout(callListen, 250); };
@@ -1029,7 +1029,7 @@ function spStart() {
   ++call.speakId;
   sp.queue = []; sp.speaking = false; sp.done = false;
   speechSynthesis.cancel();
-  setCall("speaking", "Aurora está hablando... toca el círculo para interrumpir");
+  setCall("speaking", "Nayeli está hablando... toca el círculo para interrumpir");
 }
 function spPush(text) { sp.queue.push(...speechChunks(text)); spNext(); }
 function spFinish() { sp.done = true; spNext(); }
