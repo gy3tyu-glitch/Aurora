@@ -238,7 +238,7 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
     <div class="history-title">Conversaciones</div>
     <div class="history" id="history"></div>
     <div class="side-bottom">
-      <a class="side-link" id="sideMacDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/Aurora-1.1.0-mac.zip" download="Aurora-1.1.0-mac.zip" rel="noopener">Descargar para macOS</a>
+      <a class="side-link" id="sideMacDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/Aurora-1.1.0-mac.zip" download="Aurora-1.1.0-mac.zip" rel="noopener">Descargar para macOS (.zip)</a>
       <a class="side-link" id="sideAndroidDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/app-release-signed.apk" download="app-release-signed.apk" rel="noopener">Descargar para Android</a>
       <button id="installBtn" type="button" hidden>Instalar Aurora como app</button>
       <button id="usersBtn" type="button" hidden>Cuentas creadas</button>
@@ -402,7 +402,7 @@ function welcome() {
   macLink.download = MAC_FILENAME;
   macLink.rel = "noopener";
   macLink.className = "dl-btn macos";
-  macLink.textContent = "Descargar para macOS";
+  macLink.textContent = "Descargar para macOS (.zip)";
 
   const androidLink = document.createElement("a");
   androidLink.href = ANDROID_URL;
