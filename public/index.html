@@ -239,7 +239,7 @@ textarea{display:block;width:100%;resize:none;min-height:44px;max-height:160px;b
     <div class="history" id="history"></div>
     <div class="side-bottom">
       <a class="side-link" id="sideMacDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/Aurora-1.1.0-mac.zip" download="Aurora-1.1.0-mac.zip" rel="noopener">Descargar para macOS (.zip)</a>
-      <a class="side-link" id="sideAndroidDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/app-release-signed.apk" download="app-release-signed.apk" rel="noopener">Descargar para Android</a>
+      <a class="side-link" id="sideAndroidDownload" href="https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/app-release-signed.apk.zip" download="app-release-signed.apk.zip" rel="noopener">Descargar para Android (.zip)</a>
       <button id="installBtn" type="button" hidden>Instalar Aurora como app</button>
       <button id="usersBtn" type="button" hidden>Cuentas creadas</button>
       <button id="voiceBtn" type="button">Voz de Aurora</button>
@@ -335,8 +335,8 @@ const chat = $("chat"), input = $("input"), send = $("send"), artBtn = $("artBtn
 
 const MAC_URL = "https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/Aurora-1.1.0-mac.zip";
 const MAC_FILENAME = "Aurora-1.1.0-mac.zip";
-const ANDROID_URL = "https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/app-release-signed.apk";
-const ANDROID_FILENAME = "app-release-signed.apk";
+const ANDROID_URL = "https://github.com/gy3tyu-glitch/Aurora/releases/latest/download/app-release-signed.apk.zip";
+const ANDROID_FILENAME = "app-release-signed.apk.zip";
 
 const GUEST_SESSION_KEY = "aurora_guest_session";
 let activeUser = null, authMode = "login", conversations = [], current = null, busy = false, controller = null;
@@ -409,7 +409,7 @@ function welcome() {
   androidLink.download = ANDROID_FILENAME;
   androidLink.rel = "noopener";
   androidLink.className = "dl-btn android";
-  androidLink.textContent = "Descargar para Android";
+  androidLink.textContent = "Descargar para Android (.zip)";
 
   downloads.append(macLink, androidLink);
 
