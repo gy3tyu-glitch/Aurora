@@ -1,0 +1,54 @@
+{
+  "packageId": "com.onrender.aurora_ai_mf3a.twa",
+  "host": "Y",
+  "name": "Aurora",
+  "launcherName": "Aurora",
+  "display": "standalone",
+  "themeColor": "#F5F6F2",
+  "themeColorDark": "#000000",
+  "navigationColor": "#000000",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#000000",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#F5F6F2",
+  "enableNotifications": true,
+  "startUrl": "aurora-ai-mf3a.onrender.com",
+  "iconUrl": "https://aurora-ai-mf3a.onrender.com/icons/icon-512.png",
+  "maskableIconUrl": "https://aurora-ai-mf3a.onrender.com/icons/maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "/Users/jimmygaona/aurora-android/android.keystore",
+    "alias": "android"
+  },
+  "appVersionName": "1",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://aurora-ai-mf3a.onrender.com/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "playBilling": {
+      "enabled": true
+    },
+    "locationDelegation": {
+      "enabled": true
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://aurora-ai-mf3a.onrender.com/",
+  "minSdkVersion": 24,
+  "orientation": "portrait-primary",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [],
+  "appVersion": "1"
+}
